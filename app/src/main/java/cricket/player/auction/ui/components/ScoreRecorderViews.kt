@@ -1630,6 +1630,498 @@ fun AuctionBroadcastOverlayBar(
     }
 }
 
+/**
+ * Camera-free YouTube Live Broadcast Studio for the Auction Screen.
+ * Top: Last bidding team & remaining purse
+ * Centre: Current player's set & live bidding
+ * Bottom: Last 3 players sold
+ * Includes controls to return to the Auction area while streaming continues live.
+ */
+@Composable
+fun AuctionYouTubeLiveDialog(
+    viewModel: AuctionViewModel,
+    tournamentName: String,
+    snapshot: cricket.player.auction.data.remote.AuctionBroadcastSnapshot,
+    initialStreamUrl: String,
+    onSaveStreamUrl: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val isYouTubeConnected by viewModel.isYouTubeConnected.collectAsState()
+    val connectedEmail by viewModel.connectedGoogleEmail.collectAsState()
+    val activeBroadcast by LiveStreamSessionManager.activeBroadcast.collectAsState()
+    val isRtmpStreaming by LiveStreamSessionManager.isRtmpStreaming.collectAsState()
+    val isYouTubeLive by LiveStreamSessionManager.isYouTubeLive.collectAsState()
+    val streamStatusText by LiveStreamSessionManager.streamStatusText.collectAsState()
+    val errorMessage by LiveStreamSessionManager.errorMessage.collectAsState()
+
+    var streamUrlInput by remember { mutableStateOf(initialStreamUrl) }
+    var isCreatingBroadcast by remember { mutableStateOf(false) }
+
+    val micPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* Mic is optional; stream still works with NoAudioSource if denied */ }
+
+    val googleSignInLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        viewModel.handleGoogleYouTubeSignInResult(result.data) { ok, msg ->
+            if (!ok) {
+                LiveStreamSessionManager.setError(msg)
+            } else {
+                LiveStreamSessionManager.clearError()
+                Toast.makeText(context, "✅ $msg", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // Keep the live YouTube RTMP frame in sync whenever auction state changes
+    LaunchedEffect(snapshot, isRtmpStreaming) {
+        if (isRtmpStreaming) {
+            LiveStreamSessionManager.updateAuctionBroadcastFrame(snapshot)
+        }
+    }
+
+    val teamAccentColor = remember(snapshot.biddingTeamColorHex) {
+        runCatching { Color(android.graphics.Color.parseColor(snapshot.biddingTeamColorHex)) }
+            .getOrDefault(IplGold)
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = Color(0xFF091022),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // --- HEADER BAR + TOP: LAST BIDDING TEAM & PURSE ---
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            isYouTubeLive -> Color(0xFFFF0000)
+                                            isRtmpStreaming -> BidGreen
+                                            else -> IplGold
+                                        }
+                                    )
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isRtmpStreaming) streamStatusText else "AUCTION BROADCAST STUDIO",
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, contentDescription = "Close Broadcast View", tint = Color.White)
+                        }
+                    }
+
+                    // TOP OF SCREEN: Last Bidding Team & Purse
+                    Surface(
+                        color = Color(0xFF111D3A),
+                        shape = RoundedCornerShape(16.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, teamAccentColor),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (snapshot.hasBid) "LAST BIDDING TEAM" else "BIDDING STATUS",
+                                    color = Color(0xFF94A3B8),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = if (snapshot.hasBid) "${snapshot.biddingTeamShort} • ${snapshot.biddingTeamName}" else "OPEN FOR BIDS",
+                                    color = Color.White,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                color = Color(0xFF0A142A),
+                                shape = RoundedCornerShape(10.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, BidGreen)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    horizontalAlignment = Alignment.End
+                                ) {
+                                    Text(
+                                        text = if (snapshot.hasBid) "PURSE LEFT" else "BASE",
+                                        color = Color(0xFF86EFAC),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = snapshot.biddingTeamPurseText,
+                                        color = BidGreen,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                    if (snapshot.biddingTeamSquadText.isNotBlank()) {
+                                        Text(
+                                            text = snapshot.biddingTeamSquadText,
+                                            color = Color(0xFFCBD5E1),
+                                            fontSize = 9.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // --- CENTRE OF SCREEN: CURRENT PLAYER SET & LIVE BIDDING ---
+                Surface(
+                    color = Color(0xFF0F1932),
+                    shape = RoundedCornerShape(20.dp),
+                    border = androidx.compose.foundation.BorderStroke(2.dp, IplGold),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = NeonBlue.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, NeonBlue)
+                            ) {
+                                Text(
+                                    text = "SET: ${snapshot.playerSet.uppercase()}",
+                                    color = NeonBlue,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            Surface(
+                                color = if (snapshot.timerSeconds <= 5) UnsoldRed else NeonBlue,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "⏱ ${snapshot.timerSeconds}s",
+                                    color = if (snapshot.timerSeconds <= 5) Color.White else Color.Black,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Black,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = snapshot.playerName,
+                            color = Color.White,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${snapshot.playerRole} • ${snapshot.playerCountry} • Base: ${snapshot.basePriceText}",
+                            color = Color(0xFFCBD5E1),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        Surface(
+                            color = Color(0xFF0B2230),
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.5.dp,
+                                if (snapshot.hasBid) BidGreen else IplGold
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = if (snapshot.hasBid) "CURRENT LIVE BID" else "BASE PRICE",
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = snapshot.currentBidText,
+                                        color = if (snapshot.hasBid) BidGreen else IplGold,
+                                        fontSize = 26.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = "LEADING TEAM",
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (snapshot.hasBid) snapshot.biddingTeamShort else "NO BIDS",
+                                        color = IplGold,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // --- BOTTOM OF SCREEN: LAST 3 PLAYERS SOLD + ADMIN STREAM CONTROLS ---
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "LAST 3 PLAYERS SOLD",
+                        color = IplGold,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        for (i in 0 until 3) {
+                            val sold = snapshot.lastThreeSold.getOrNull(i)
+                            Surface(
+                                color = Color(0xFF14203C),
+                                shape = RoundedCornerShape(10.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(8.dp)) {
+                                    if (sold != null) {
+                                        Text(
+                                            text = sold.playerName,
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${sold.teamShortCode} • ${sold.soldPriceText}",
+                                            color = BidGreen,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "Slot #${i + 1}",
+                                            color = Color(0xFF64748B),
+                                            fontSize = 10.sp
+                                        )
+                                        Text(
+                                            text = "Waiting...",
+                                            color = Color(0xFF475569),
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (!isYouTubeConnected) {
+                        Button(
+                            onClick = { googleSignInLauncher.launch(viewModel.getYouTubeSignInIntent(context)) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1F2937)),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().height(42.dp)
+                        ) {
+                            Text("G  Sign in with Google (Admin YouTube Live)", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "✅ Admin YouTube: ${connectedEmail ?: "Connected"}",
+                                color = BidGreen,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = {
+                                    viewModel.signOutGoogleAccount {
+                                        googleSignInLauncher.launch(viewModel.getYouTubeSignInIntent(context))
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) {
+                                Text("Switch", color = NeonBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    if (!errorMessage.isNullOrBlank()) {
+                        Surface(
+                            color = UnsoldRed.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, UnsoldRed)
+                        ) {
+                            Text(
+                                text = errorMessage!!,
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (activeBroadcast?.success == true || isRtmpStreaming) {
+                            Button(
+                                onClick = {
+                                    val bid = activeBroadcast?.broadcastId.orEmpty()
+                                    LiveStreamSessionManager.stopStreamAndRelease(stopPreviewIfIdle = true)
+                                    if (bid.isNotBlank()) {
+                                        viewModel.endDirectYouTubeBroadcast(bid)
+                                    }
+                                    streamUrlInput = ""
+                                    onSaveStreamUrl("")
+                                    Toast.makeText(context, "⏹ Auction YouTube Live ended", Toast.LENGTH_SHORT).show()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = UnsoldRed, contentColor = Color.White),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f).height(44.dp)
+                            ) {
+                                Text("⏹ End Live", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, maxLines = 1)
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    if (!isYouTubeConnected) {
+                                        googleSignInLauncher.launch(viewModel.getYouTubeSignInIntent(context))
+                                        return@Button
+                                    }
+                                    val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                    if (!micGranted) {
+                                        micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                    isCreatingBroadcast = true
+                                    LiveStreamSessionManager.clearError()
+                                    LiveStreamSessionManager.setStatusText("Creating Auction YouTube Live...")
+                                    viewModel.startDirectYouTubeBroadcast(
+                                        title = "Live Auction: $tournamentName",
+                                        description = "Live cricket player auction broadcast from Cricket Hub."
+                                    ) { res ->
+                                        isCreatingBroadcast = false
+                                        if (res.success) {
+                                            streamUrlInput = res.watchUrl
+                                            onSaveStreamUrl(res.watchUrl)
+                                            val started = LiveStreamSessionManager.startAuctionGraphicStream(
+                                                context = context,
+                                                res = res,
+                                                hasAudioPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+                                                initialSnapshot = snapshot
+                                            )
+                                            if (started) {
+                                                val job = viewModel.monitorAndGoLive(res.broadcastId, res.streamId) { live, status ->
+                                                    LiveStreamSessionManager.updateLiveState(live, status)
+                                                }
+                                                LiveStreamSessionManager.setMonitorJob(job)
+                                                Toast.makeText(context, "📡 Auction Graphic Stream LIVE on YouTube!", Toast.LENGTH_LONG).show()
+                                            }
+                                        } else {
+                                            LiveStreamSessionManager.setStatusText("AUCTION BROADCAST STUDIO")
+                                            LiveStreamSessionManager.setError(res.errorMessage)
+                                        }
+                                    }
+                                },
+                                enabled = !isCreatingBroadcast,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF0000), contentColor = Color.White),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f).height(44.dp)
+                            ) {
+                                Text(
+                                    text = if (isCreatingBroadcast) "Starting..." else "🔴 Go Live on YouTube",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 12.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        // Return to Auction Area while continuing live stream in background
+                        Button(
+                            onClick = {
+                                if (streamUrlInput.isNotBlank()) {
+                                    onSaveStreamUrl(streamUrlInput.trim())
+                                }
+                                onDismiss()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = NeonBlue, contentColor = Color.Black),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f).height(44.dp)
+                        ) {
+                            Text(
+                                text = if (isRtmpStreaming) "↩ Auction Area (Keep Live)" else "↩ Back to Auction",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun BackgroundCameraPreviewLayer(
     useFrontCamera: Boolean = false,

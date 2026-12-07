@@ -33,6 +33,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cricket.player.auction.data.remote.AuctionBroadcastSnapshot
+import cricket.player.auction.data.remote.AuctionSoldSummary
+import cricket.player.auction.data.remote.LiveStreamSessionManager
 import cricket.player.auction.model.*
 import cricket.player.auction.ui.components.*
 import cricket.player.auction.ui.theme.*
@@ -78,17 +81,10 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
     var pendingBudgetWarningMsg by remember { mutableStateOf("") }
     var showAuctionLiveStreamer by remember { mutableStateOf(false) }
 
-    val auctionCameraPermLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { perms ->
-        val camOk = perms[Manifest.permission.CAMERA] == true ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        if (camOk) {
-            showAuctionLiveStreamer = true
-        } else {
-            Toast.makeText(context, "📷 Camera permission is required to start Auction Live Stream.", Toast.LENGTH_LONG).show()
-        }
-    }
+    val isAuctionBroadcastActive by LiveStreamSessionManager.isAuctionBroadcastActive.collectAsState()
+    val isAuctionRtmpStreaming by LiveStreamSessionManager.isRtmpStreaming.collectAsState()
+    val isAuctionYouTubeLive by LiveStreamSessionManager.isYouTubeLive.collectAsState()
+    val activeAuctionBroadcast by LiveStreamSessionManager.activeBroadcast.collectAsState()
 
     val tourneyId = activeTournament?.id ?: ""
     val tourneyTeams = remember(teams, tourneyId) {
@@ -129,6 +125,62 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
     } else {
         teams.find { it.id == selectedBiddingTeamId }
     }) ?: teams.firstOrNull()
+
+    val lastThreeSoldSummaries = remember(players, bids, teams, tourneyId) {
+        players
+            .filter { it.tournamentId == tourneyId && it.status == PlayerStatus.SOLD }
+            .sortedByDescending { p ->
+                bids.filter { it.playerId == p.id }.maxOfOrNull { it.timestamp } ?: 0L
+            }
+            .take(3)
+            .map { soldP ->
+                val buyerTeam = teams.find { it.id == soldP.soldToTeamId }
+                AuctionSoldSummary(
+                    playerName = soldP.name,
+                    teamShortCode = buyerTeam?.shortCode ?: "SOLD",
+                    soldPriceText = (soldP.soldPrice ?: soldP.currentBid).formatIplCurrency()
+                )
+            }
+    }
+
+    val auctionBroadcastSnapshot = remember(
+        activeTournament,
+        activePlayer,
+        highestBidderTeam,
+        timerSeconds,
+        players,
+        lastThreeSoldSummaries
+    ) {
+        val bidderTeam = highestBidderTeam
+        val currentP = activePlayer
+        val bidderSquadCount = if (bidderTeam != null) {
+            players.count { it.tournamentId == tourneyId && it.status == PlayerStatus.SOLD && it.soldToTeamId == bidderTeam.id }
+        } else 0
+        AuctionBroadcastSnapshot(
+            tournamentName = activeTournament?.name ?: "Cricket Auction",
+            playerName = currentP?.name ?: "Waiting for Next Player",
+            playerSet = currentP?.setName?.ifBlank { currentP.role.label } ?: "Auction Stage",
+            playerRole = currentP?.role?.label ?: "Player",
+            playerCountry = currentP?.country ?: "-",
+            basePriceText = currentP?.basePrice?.formatIplCurrency() ?: "-",
+            currentBidText = currentP?.currentBid?.formatIplCurrency() ?: "-",
+            timerSeconds = timerSeconds,
+            hasBid = bidderTeam != null && currentP != null,
+            biddingTeamName = bidderTeam?.name ?: "No Bids Yet",
+            biddingTeamShort = bidderTeam?.shortCode ?: "---",
+            biddingTeamPurseText = bidderTeam?.remainingPurse?.formatIplCurrency()
+                ?: (currentP?.basePrice?.formatIplCurrency() ?: "-"),
+            biddingTeamSquadText = if (bidderTeam != null) "Squad: $bidderSquadCount/${bidderTeam.maxSlots}" else "",
+            biddingTeamColorHex = bidderTeam?.primaryColorHex ?: "#F59E0B",
+            lastThreeSold = lastThreeSoldSummaries
+        )
+    }
+
+    LaunchedEffect(auctionBroadcastSnapshot, isAuctionBroadcastActive, isAuctionRtmpStreaming) {
+        if (isAuctionBroadcastActive && isAuctionRtmpStreaming) {
+            LiveStreamSessionManager.updateAuctionBroadcastFrame(auctionBroadcastSnapshot)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -172,27 +224,26 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.horizontalScroll(rememberScrollState())
                     ) {
-                        // Direct YouTube Live Stream for Auction (Admin)
+                        // Direct YouTube Live Stream for Auction (Admin - Graphic Broadcast, No Camera)
                         if (isAdmin) {
+                            val isStreamingNow = isAuctionBroadcastActive && isAuctionRtmpStreaming
                             Surface(
-                                onClick = {
-                                    val hasCam = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                                    if (hasCam) {
-                                        showAuctionLiveStreamer = true
-                                    } else {
-                                        auctionCameraPermLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
-                                    }
-                                },
-                                color = Color(0xFFFF0000),
+                                onClick = { showAuctionLiveStreamer = true },
+                                color = if (isStreamingNow) BidGreen else Color(0xFFFF0000),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(imageVector = Icons.Default.Videocam, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                    Icon(imageVector = Icons.Default.LiveTv, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(3.dp))
-                                    Text("GO LIVE", color = Color.White, fontWeight = FontWeight.Black, fontSize = 10.sp)
+                                    Text(
+                                        text = if (isStreamingNow) "LIVE VIEW" else "GO LIVE",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 10.sp
+                                    )
                                 }
                             }
                         }
@@ -251,6 +302,78 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+
+        // --- Persistent YouTube Live Broadcast Banner while controlling Auction Area ---
+        if (isAuctionBroadcastActive && isAuctionRtmpStreaming && !showAuctionLiveStreamer) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF142238)),
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.5.dp, if (isAuctionYouTubeLive) Color(0xFFFF0000) else BidGreen),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isAuctionYouTubeLive) Color(0xFFFF0000) else BidGreen)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isAuctionYouTubeLive) "ON AIR • YOUTUBE LIVE" else "STREAMING LIVE TO YOUTUBE",
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Button(
+                                onClick = { showAuctionLiveStreamer = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = NeonBlue, contentColor = Color.Black),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Text("↩ Broadcast View", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                            }
+                            if (isAdmin) {
+                                Button(
+                                    onClick = {
+                                        val bid = activeAuctionBroadcast?.broadcastId.orEmpty()
+                                        LiveStreamSessionManager.stopStreamAndRelease(stopPreviewIfIdle = true)
+                                        if (bid.isNotBlank()) {
+                                            viewModel.endDirectYouTubeBroadcast(bid)
+                                        }
+                                        activeTournament?.let { viewModel.updateTournamentAuctionStreamUrl(it.id, "") }
+                                        Toast.makeText(context, "⏹ Auction YouTube Live ended", Toast.LENGTH_SHORT).show()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = UnsoldRed, contentColor = Color.White),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Text("⏹ End", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                                }
                             }
                         }
                     }
@@ -442,6 +565,7 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
                 }
             }
         }
+
 
         // --- Main Player Stage Card ---
         item {
@@ -787,6 +911,7 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
             }
         }
 
+
         // --- Bidding Controls Section or Spectator View Banner ---
         item {
             if (currentUser?.role == UserRole.SPECTATOR) {
@@ -1013,6 +1138,7 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
             }
         }
 
+
         // --- Admin Auctioneer Controls ---
         if (currentUser?.role == UserRole.ADMIN_AUCTIONEER) {
             item {
@@ -1181,6 +1307,7 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
                 }
             }
         }
+
 
         // --- Live Bidding History Log ---
         item {
@@ -1404,6 +1531,7 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
                 }
             }
         }
+
     }
 
     // --- Team Switcher Dialog ---
@@ -1731,25 +1859,11 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
 
     if (showAuctionLiveStreamer && activeTournament != null) {
         val tourney = activeTournament!!
-        PrismYouTubeLiveStreamerDialog(
+        AuctionYouTubeLiveDialog(
             viewModel = viewModel,
-            streamTitle = "Live Auction: ${tourney.name}",
-            streamDescription = "Live cricket player auction broadcast from Cricket Hub.",
+            tournamentName = tourney.name,
+            snapshot = auctionBroadcastSnapshot,
             initialStreamUrl = tourney.auctionLiveStreamUrl,
-            streamOverlayLines = listOf(
-                "AUCTION • ${tourney.name}",
-                "${activePlayer?.name ?: "Waiting for next player"} • Bid: ${highestBidderTeam?.shortCode ?: "None"}",
-                "Timer: ${timerSeconds}s"
-            ),
-            overlayContent = {
-                AuctionBroadcastOverlayBar(
-                    tournamentName = tourney.name,
-                    activePlayer = activePlayer,
-                    highestBidderTeam = highestBidderTeam,
-                    timerSeconds = timerSeconds,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
             onSaveStreamUrl = { newUrl ->
                 viewModel.updateTournamentAuctionStreamUrl(tourney.id, newUrl)
                 Toast.makeText(context, "📺 Auction Live Stream saved!", Toast.LENGTH_SHORT).show()
