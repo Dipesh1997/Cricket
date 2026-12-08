@@ -2722,6 +2722,7 @@ const webStreamState = {
   mediaStream: null,
   bgMediaStream: null,
   bgCamActive: false,
+  bgAuctionActive: false,
   showOverlay: true,
   animFrameId: null,
   mediaRecorder: null,
@@ -2955,6 +2956,14 @@ async function toggleWebBackgroundCamera() {
 }
 
 function enableWebBgScoreMode() {
+  if (webStreamState.mode === "AUCTION") {
+    webStreamState.bgAuctionActive = true;
+    closeYouTubeStudio(true);
+    const banner = document.getElementById("auctionBgLiveBanner");
+    if (banner) banner.style.display = "flex";
+    showToast("📺 BG Live Auction active — broadcast continuing while you control the auction!");
+    return;
+  }
   closeYouTubeStudio(true);
   if (!webStreamState.bgCamActive) {
     toggleWebBackgroundCamera();
@@ -2969,13 +2978,34 @@ async function openYouTubeStudio(mode = "MATCH") {
   webStreamState.mode = mode;
   openModal("youtubeStudioModal");
   renderWebGoogleAuthBar();
+
+  const errBox = document.getElementById("ytErrorBanner");
+  if (errBox) { errBox.style.display = "none"; errBox.innerHTML = ""; }
+
+  const isAuction = mode === "AUCTION";
+  const switchBtn = document.getElementById("ytSwitchCamBtn");
+  const overlayBtn = document.getElementById("ytOverlayToggleBtn");
+  const bgBtn = document.getElementById("ytBgScoreBtn");
+  const titleEl = document.getElementById("ytStudioStatusTitle");
+
+  if (switchBtn) switchBtn.style.display = isAuction ? "none" : "inline-flex";
+  if (overlayBtn) overlayBtn.style.display = isAuction ? "none" : "inline-flex";
+  if (bgBtn) {
+    bgBtn.innerText = isAuction ? "📺 BG Live Auction" : "📹 BG Score Mode";
+  }
+  if (titleEl && !webStreamState.activeBroadcast) {
+    titleEl.innerText = isAuction ? "AUCTION BROADCAST STUDIO (WEB)" : "DIRECT STREAM STUDIO (WEB)";
+  }
+
   const match = state.matches.find(m => m.id === state.activeMatchId) || state.matches[0];
   const tourney = state.tournaments.find(t => t.id === state.activeTournamentId) || state.tournaments[0];
   const manualEl = document.getElementById("ytManualUrlInput");
   if (manualEl) {
-    manualEl.value = mode === "AUCTION" ? (tourney?.auctionLiveStreamUrl || "") : (match?.liveStreamUrl || "");
+    manualEl.value = isAuction ? (tourney?.auctionLiveStreamUrl || "") : (match?.liveStreamUrl || "");
   }
-  await startWebStudioCamera();
+  if (!isAuction) {
+    await startWebStudioCamera();
+  }
   startWebCanvasLoop();
 }
 
@@ -3050,6 +3080,179 @@ function getWebOverlayLines() {
   ];
 }
 
+function drawAuctionBroadcastCanvas(ctx, canvas) {
+  const w = canvas.width, h = canvas.height;
+  const tourney = state.tournaments.find(t => t.id === state.activeTournamentId) || state.tournaments[0];
+  const tourneyId = tourney?.id || "";
+  const p = state.players.find(pl => pl.id === state.activePlayerId);
+  const bidderTeam = p ? state.teams.find(tm => tm.id === p.highestBidderTeamId) : null;
+  const timerVal = parseInt(document.getElementById("timerVal")?.innerText || "15", 10) || 0;
+
+  // Deep stadium navy background
+  ctx.fillStyle = "#091022";
+  ctx.fillRect(0, 0, w, h);
+
+  // ---------------- TOP BAR: LAST BIDDING TEAM & PURSE ----------------
+  const accent = bidderTeam?.primaryColorHex || "#f59e0b";
+  ctx.fillStyle = "#111d3a";
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(24, 18, w - 48, 116, 20);
+  ctx.fill();
+  ctx.stroke();
+
+  // LIVE badge
+  ctx.fillStyle = "#dc2626";
+  ctx.beginPath();
+  ctx.roundRect(44, 34, 108, 36, 10);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 20px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("● LIVE", 98, 59);
+  ctx.textAlign = "left";
+
+  ctx.fillStyle = "#facc15";
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText((tourney?.name || "CRICKET AUCTION").toUpperCase().slice(0, 36), 170, 59);
+
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "bold 17px sans-serif";
+  ctx.fillText(bidderTeam ? "LAST BIDDING TEAM" : "BIDDING STATUS", 44, 94);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 27px sans-serif";
+  ctx.fillText(bidderTeam ? `${bidderTeam.shortCode} • ${bidderTeam.name.slice(0, 26)}` : "OPEN FOR BIDS • NO BIDS YET", 44, 122);
+
+  // Purse Box
+  ctx.fillStyle = "#0a142a";
+  ctx.strokeStyle = "#22c55e";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(w - 430, 30, 388, 92, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  const bidderPurse = bidderTeam ? Math.max(0, (bidderTeam.totalPurse || 100) - (bidderTeam.spentPurse || 0)) : null;
+  const bidderSquad = bidderTeam ? state.players.filter(pl => pl.tournamentId === tourneyId && pl.status === "SOLD" && pl.soldToTeamId === bidderTeam.id).length : 0;
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#86efac";
+  ctx.font = "bold 16px sans-serif";
+  ctx.fillText(bidderTeam ? "BIDDING TEAM PURSE LEFT" : "WAITING FOR BID", w - 60, 56);
+  ctx.fillStyle = "#4ade80";
+  ctx.font = "bold 32px sans-serif";
+  ctx.fillText(bidderPurse !== null ? `₹${bidderPurse.toFixed(2)} Cr` : `₹${(p?.basePrice || 2).toFixed(2)} Cr`, w - 60, 92);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "16px sans-serif";
+  ctx.fillText(bidderTeam ? `Squad: ${bidderSquad}/${bidderTeam.maxSlots || 25}` : "", w - 60, 114);
+  ctx.textAlign = "left";
+
+  // ---------------- CENTRE: CURRENT PLAYER SET & LIVE BIDDING ----------------
+  ctx.fillStyle = "#0f1932";
+  ctx.strokeStyle = "#f59e0b";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(24, 152, w - 48, 374, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  // Set Pill
+  ctx.fillStyle = "rgba(56, 189, 248, 0.18)";
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(52, 174, 490, 46, 12);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#7dd3fc";
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText(`SET: ${(p?.setName || p?.role || "AUCTION STAGE").toUpperCase().slice(0, 28)}`, 72, 205);
+
+  // Timer Badge
+  ctx.fillStyle = timerVal <= 5 ? "#ef4444" : "#38bdf8";
+  ctx.beginPath();
+  ctx.roundRect(w - 220, 172, 168, 52, 14);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 26px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(`⏱ ${timerVal}s`, w - 136, 207);
+  ctx.textAlign = "left";
+
+  // Player Name + Role
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 54px sans-serif";
+  ctx.fillText((p?.name || "Waiting for Next Player").slice(0, 26), 52, 296);
+
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "bold 25px sans-serif";
+  ctx.fillText(`${p?.role || "PLAYER"}  •  ${p?.country || "India"}  •  Base: ₹${(p?.basePrice || 2).toFixed(2)} Cr`, 52, 342);
+
+  // Live Bidding Highlight Panel
+  ctx.fillStyle = "#0b2230";
+  ctx.strokeStyle = bidderTeam ? "#22c55e" : "#facc15";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(52, 372, w - 104, 130, 18);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "bold 20px sans-serif";
+  ctx.fillText(bidderTeam ? "CURRENT LIVE BID" : "BASE PRICE", 80, 408);
+  ctx.fillStyle = bidderTeam ? "#4ade80" : "#facc15";
+  ctx.font = "bold 52px sans-serif";
+  ctx.fillText(`₹${(p?.currentBid || p?.basePrice || 2).toFixed(2)} Cr`, 80, 474);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "bold 20px sans-serif";
+  ctx.fillText("LEADING TEAM", w - 80, 408);
+  ctx.fillStyle = "#facc15";
+  ctx.font = "bold 40px sans-serif";
+  ctx.fillText(bidderTeam ? `${bidderTeam.shortCode} (${bidderTeam.name.slice(0, 16)})` : "NO BIDS YET", w - 80, 468);
+  ctx.textAlign = "left";
+
+  // ---------------- BOTTOM BAR: LAST 3 PLAYERS SOLD ----------------
+  ctx.fillStyle = "#facc15";
+  ctx.font = "bold 20px sans-serif";
+  ctx.fillText("LAST 3 PLAYERS SOLD", 28, 558);
+
+  const soldPlayers = state.players
+    .filter(pl => (!tourneyId || pl.tournamentId === tourneyId) && pl.status === "SOLD")
+    .slice(-3)
+    .reverse();
+
+  const gap = 16;
+  const cw = (w - 48 - gap * 2) / 3;
+  for (let i = 0; i < 3; i++) {
+    const left = 24 + i * (cw + gap);
+    ctx.fillStyle = "#14203c";
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(left, 572, cw, 124, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    const item = soldPlayers[i];
+    if (item) {
+      const buyer = state.teams.find(tm => tm.id === item.soldToTeamId)?.shortCode || "SOLD";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 24px sans-serif";
+      ctx.fillText((item.name || "").slice(0, 22), left + 18, 616);
+      ctx.fillStyle = "#4ade80";
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillText(`SOLD TO ${buyer}  •  ₹${(item.soldPrice || item.currentBid || 0).toFixed(2)} Cr`, left + 18, 660);
+    } else {
+      ctx.fillStyle = "#64748b";
+      ctx.font = "bold 20px sans-serif";
+      ctx.fillText(`Awaiting Sale #${i + 1}`, left + 18, 642);
+    }
+  }
+}
+
 function startWebCanvasLoop() {
   const canvas = document.getElementById("ytStudioCanvas");
   const video = document.getElementById("ytStudioHiddenVideo");
@@ -3057,6 +3260,12 @@ function startWebCanvasLoop() {
   const ctx = canvas.getContext("2d");
 
   const drawFrame = () => {
+    if (webStreamState.mode === "AUCTION") {
+      drawAuctionBroadcastCanvas(ctx, canvas);
+      webStreamState.animFrameId = requestAnimationFrame(drawFrame);
+      return;
+    }
+
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (video.readyState >= 2) {
@@ -3186,7 +3395,26 @@ async function startWebYouTubeBroadcast() {
       })
     });
     const j1 = await r1.json();
-    if (!r1.ok) throw new Error(j1?.error?.message || "Broadcast create failed");
+    if (!r1.ok) {
+      if (r1.status === 401) {
+        logoutGoogleYouTubeWeb();
+        throw new Error("Google session expired. Please click 'Sign in with Google' again.");
+      }
+      const msg = j1?.error?.message || "Broadcast create failed";
+      const reason = j1?.error?.errors?.[0]?.reason || "";
+      if (reason === "liveStreamingNotEnabled" || /not enabled for live streaming/i.test(msg)) {
+        const errBox = document.getElementById("ytErrorBanner");
+        if (errBox) {
+          errBox.style.display = "block";
+          errBox.innerHTML = `
+            <div style="font-weight: 800; color: #f87171; margin-bottom: 4px;">⚠️ YouTube Live Streaming is not enabled on this channel</div>
+            <div style="margin-bottom: 6px;">YouTube requires one-time phone verification &amp; 24-hour activation in YouTube Studio before creating live streams via API.</div>
+            <a href="https://studio.youtube.com/channel/UC/livestreaming" target="_blank" class="btn btn-sm" style="background: #FF0000; color: #FFF; text-decoration: none; display: inline-block;">Open YouTube Studio → Go Live ↗</a>
+          `;
+        }
+      }
+      throw new Error(msg);
+    }
 
     const r2 = await fetch("https://www.googleapis.com/youtube/v3/liveStreams?part=snippet,cdn", {
       method: "POST",
@@ -3249,11 +3477,14 @@ async function endWebYouTubeBroadcast() {
     } catch (_) {}
   }
   webStreamState.activeBroadcast = null;
+  webStreamState.bgAuctionActive = false;
+  const auctionBanner = document.getElementById("auctionBgLiveBanner");
+  if (auctionBanner) auctionBanner.style.display = "none";
   document.getElementById("ytManualUrlInput").value = "";
   document.getElementById("ytBroadcastDetailsBox").style.display = "none";
   document.getElementById("ytStartLiveBtn").style.display = "inline-flex";
   document.getElementById("ytEndLiveBtn").style.display = "none";
-  document.getElementById("ytStudioStatusTitle").innerText = "DIRECT STREAM STUDIO (WEB)";
+  document.getElementById("ytStudioStatusTitle").innerText = webStreamState.mode === "AUCTION" ? "AUCTION BROADCAST STUDIO (WEB)" : "DIRECT STREAM STUDIO (WEB)";
   document.getElementById("ytStudioDot").style.background = "var(--color-gold)";
   saveWebStreamUrl("");
   showToast("⏹ YouTube Broadcast ended");

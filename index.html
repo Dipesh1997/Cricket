@@ -98,6 +98,18 @@
         </div>
       </div>
 
+      <!-- Persistent BG Live Auction Banner (shown while streaming/recording in background) -->
+      <div id="auctionBgLiveBanner" style="display: none; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; background: #142238; border: 1.5px solid #FF0000; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span style="width: 10px; height: 10px; border-radius: 50%; background: #FF0000; display: inline-block;"></span>
+          <span id="auctionBgLiveText" style="color: #FFF; font-weight: 800; font-size: 0.85rem;">AUCTION LIVE BROADCASTING</span>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn btn-sm" style="background: #0ea5e9; color: #000; font-weight: 800;" onclick="openYouTubeStudio('AUCTION')">↩ Broadcast View</button>
+          <button class="btn btn-sm btn-danger" onclick="endWebYouTubeBroadcast()">⏹ End Live</button>
+        </div>
+      </div>
+
       <!-- Optional Auction YouTube Live Stream Container -->
       <div id="auctionLiveStreamContainer" style="display: none; margin-bottom: 14px;"></div>
 
@@ -590,7 +602,7 @@
         </div>
         <div style="display: flex; align-items: center; gap: 6px;">
           <button class="btn btn-sm btn-secondary" id="ytOverlayToggleBtn" onclick="toggleWebStreamOverlay()">Overlay ON</button>
-          <button class="btn btn-sm btn-secondary" onclick="switchWebStudioCamera()" title="Switch Laptop/Mobile Camera">🔄 Camera</button>
+          <button class="btn btn-sm btn-secondary" id="ytSwitchCamBtn" onclick="switchWebStudioCamera()" title="Switch Laptop/Mobile Camera">🔄 Camera</button>
           <button class="close-btn" onclick="closeYouTubeStudio()">&times;</button>
         </div>
       </div>
@@ -603,6 +615,9 @@
 
       <!-- Google Account Sign-In / Switch / Logout -->
       <div id="ytGoogleAuthBar" style="margin-bottom: 10px;"></div>
+
+      <!-- Error / Guidance Box -->
+      <div id="ytErrorBanner" style="display: none; background: rgba(239,68,68,0.16); border: 1px solid #ef4444; border-radius: 10px; padding: 10px; margin-bottom: 10px; font-size: 0.8rem; color: #fecaca;"></div>
 
       <!-- Active Broadcast Details (RTMP Ingestion + Watch URL) -->
       <div id="ytBroadcastDetailsBox" style="display: none; background: #142238; border: 1px solid var(--color-green); border-radius: 10px; padding: 10px; margin-bottom: 10px; font-size: 0.8rem;"></div>
