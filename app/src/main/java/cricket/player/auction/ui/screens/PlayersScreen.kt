@@ -1021,7 +1021,12 @@ fun PlayersScreen(viewModel: AuctionViewModel) {
             mutableStateOf(targetPlayer.soldToTeamId ?: tourneyTeams.firstOrNull()?.id ?: "")
         }
         var priceStr by remember(targetPlayer.id) {
-            mutableStateOf((targetPlayer.soldPrice ?: targetPlayer.basePrice).toString())
+            val defaultP = if (targetPlayer.status == PlayerStatus.SOLD) {
+                targetPlayer.soldPrice ?: targetPlayer.basePrice
+            } else {
+                targetPlayer.basePrice
+            }
+            mutableStateOf(defaultP.toString())
         }
 
         AlertDialog(

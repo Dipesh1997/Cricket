@@ -257,7 +257,10 @@ fun TeamsScreen(viewModel: AuctionViewModel) {
                             },
                             onShareClick = {
                                 CricketShareHelper.shareTeam(context, team, squad)
-                            }
+                            },
+                            onAddPlayerClick = if (isAdmin) {
+                                { showAddPlayerForTeamDialog = team }
+                            } else null
                         )
                     }
                 }
@@ -475,88 +478,217 @@ fun TeamsScreen(viewModel: AuctionViewModel) {
         )
     }
 
-    // --- Direct Add Player for Specific Team Dialog ---
+    // --- Direct Add / Select Player for Specific Team Dialog ---
     if (showAddPlayerForTeamDialog != null) {
         val targetTeam = showAddPlayerForTeamDialog!!
+        val availableFromList = remember(players, targetTeam.id) {
+            players
+                .filter { it.soldToTeamId != targetTeam.id }
+                .sortedBy { if (it.status == PlayerStatus.SOLD) 1 else 0 }
+        }
+        var useExistingFromList by remember(targetTeam.id) { mutableStateOf(availableFromList.isNotEmpty()) }
+        var playerSearch by remember(targetTeam.id) { mutableStateOf("") }
+        var selectedExistingPlayer by remember(targetTeam.id) { mutableStateOf(availableFromList.firstOrNull()) }
+
         var name by remember { mutableStateOf("") }
         var role by remember { mutableStateOf(PlayerRole.BATSMAN) }
         var country by remember { mutableStateOf("India") }
         var isOverseas by remember { mutableStateOf(false) }
-        var priceStr by remember { mutableStateOf("1.0") }
+        var priceStr by remember(targetTeam.id) {
+            mutableStateOf((availableFromList.firstOrNull()?.basePrice ?: 2.0).toString())
+        }
         var photoUrl by remember { mutableStateOf("") }
+
+        val filteredExisting = remember(availableFromList, playerSearch) {
+            val q = playerSearch.trim()
+            if (q.isEmpty()) availableFromList
+            else availableFromList.filter { it.name.contains(q, ignoreCase = true) || it.role.label.contains(q, ignoreCase = true) }
+        }
 
         AlertDialog(
             onDismissRequest = { showAddPlayerForTeamDialog = null },
-            title = { Text("Add New Player to ${targetTeam.shortCode}", color = textMain, fontWeight = FontWeight.Bold) },
+            title = { Text("Add Player to ${targetTeam.shortCode}", color = textMain, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("Player Name") },
-                        singleLine = true
-                    )
-
-                    OutlinedTextField(
-                        value = country,
-                        onValueChange = { country = it },
-                        label = { Text("Country") },
-                        singleLine = true
-                    )
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = isOverseas,
-                            onCheckedChange = { isOverseas = it },
-                            colors = CheckboxDefaults.colors(checkedColor = if (isDarkTheme) NeonBlue else LightPitchPrimary)
-                        )
-                        Text("Overseas Player", color = textMain, fontSize = 13.sp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                useExistingFromList = true
+                                selectedExistingPlayer?.let { priceStr = it.basePrice.toString() }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (useExistingFromList) themeAccent else surfaceBg,
+                                contentColor = if (useExistingFromList) (if (isDarkTheme) Color.Black else Color.White) else textMain
+                            ),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Select From List", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                        }
+                        Button(
+                            onClick = {
+                                useExistingFromList = false
+                                priceStr = "2.0"
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (!useExistingFromList) themeAccent else surfaceBg,
+                                contentColor = if (!useExistingFromList) (if (isDarkTheme) Color.Black else Color.White) else textMain
+                            ),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Create New", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                        }
                     }
 
-                    OutlinedTextField(
-                        value = priceStr,
-                        onValueChange = { priceStr = it },
-                        label = { Text("Auction Price (in ₹ Crores)") },
-                        singleLine = true
-                    )
+                    if (useExistingFromList) {
+                        OutlinedTextField(
+                            value = playerSearch,
+                            onValueChange = { playerSearch = it },
+                            placeholder = { Text("Search player from list...", fontSize = 12.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (filteredExisting.isEmpty()) {
+                            Text("No players found in roster.", color = textSub, fontSize = 12.sp)
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 190.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(filteredExisting, key = { it.id }) { p ->
+                                    val isSel = selectedExistingPlayer?.id == p.id
+                                    Surface(
+                                        onClick = {
+                                            selectedExistingPlayer = p
+                                            priceStr = p.basePrice.toString()
+                                        },
+                                        color = if (isSel) themeAccent.copy(alpha = 0.22f) else surfaceBg,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            1.dp,
+                                            if (isSel) themeAccent else textSub.copy(alpha = 0.25f)
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = p.name,
+                                                    color = textMain,
+                                                    fontWeight = if (isSel) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                    fontSize = 13.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "${p.role.label} • Base: ${p.basePrice.formatIplCurrency()}",
+                                                    color = textSub,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
+                                            if (p.status == PlayerStatus.SOLD) {
+                                                StatChip(text = "SOLD", backgroundColor = IplGold.copy(alpha = 0.2f), textColor = IplGold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = priceStr,
+                            onValueChange = { priceStr = it },
+                            label = { Text("Squad Price (₹ Cr, default Base Price)") },
+                            placeholder = { Text(selectedExistingPlayer?.basePrice?.toString() ?: "2.0") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text("Player Name") },
+                            singleLine = true
+                        )
 
-                    PhotoUploaderField(
-                        imageUrl = photoUrl,
-                        onImageUrlChange = { photoUrl = it },
-                        label = "Player Photo",
-                        placeholderIcon = getPlayerPlaceholderIcon(name)
-                    )
+                        OutlinedTextField(
+                            value = country,
+                            onValueChange = { country = it },
+                            label = { Text("Country") },
+                            singleLine = true
+                        )
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = isOverseas,
+                                onCheckedChange = { isOverseas = it },
+                                colors = CheckboxDefaults.colors(checkedColor = if (isDarkTheme) NeonBlue else LightPitchPrimary)
+                            )
+                            Text("Overseas Player", color = textMain, fontSize = 13.sp)
+                        }
+
+                        OutlinedTextField(
+                            value = priceStr,
+                            onValueChange = { priceStr = it },
+                            label = { Text("Squad / Base Price (in ₹ Crores)") },
+                            placeholder = { Text("2.0") },
+                            singleLine = true
+                        )
+
+                        PhotoUploaderField(
+                            imageUrl = photoUrl,
+                            onImageUrlChange = { photoUrl = it },
+                            label = "Player Photo",
+                            placeholderIcon = getPlayerPlaceholderIcon(name)
+                        )
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        val price = priceStr.toDoubleOrNull() ?: 1.0
-                        viewModel.localRepository.addPlayer(
-                            Player(
-                                id = "p_${System.currentTimeMillis()}",
-                                tournamentId = targetTeam.tournamentId,
-                                name = name,
+                        val price = priceStr.toDoubleOrNull() ?: (selectedExistingPlayer?.basePrice ?: 0.0)
+                        if (useExistingFromList) {
+                            val p = selectedExistingPlayer
+                            if (p != null) {
+                                val ok = viewModel.assignPlayerDirectlyToTeam(p.id, targetTeam.id, price)
+                                if (ok) {
+                                    Toast.makeText(context, "✅ ${p.name} added to ${targetTeam.shortCode}!", Toast.LENGTH_SHORT).show()
+                                    showAddPlayerForTeamDialog = null
+                                } else {
+                                    Toast.makeText(context, "⚠️ Insufficient team purse!", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        } else {
+                            viewModel.addNewPlayer(
+                                name = name.trim(),
                                 role = role,
-                                country = country,
+                                country = country.trim(),
                                 isOverseas = isOverseas,
                                 basePrice = price,
-                                currentBid = price,
-                                soldPrice = price,
-                                soldToTeamId = targetTeam.id,
-                                status = PlayerStatus.SOLD,
-                                imageUrl = photoUrl
+                                driveImageUrl = photoUrl,
+                                stats = "",
+                                setName = "Set 1",
+                                directTeamId = targetTeam.id,
+                                directPrice = price
                             )
-                        )
-                        showAddPlayerForTeamDialog = null
+                            Toast.makeText(context, "✅ $name added to ${targetTeam.shortCode}!", Toast.LENGTH_SHORT).show()
+                            showAddPlayerForTeamDialog = null
+                        }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = if (isDarkTheme) Color.Black else Color.White),
-                    enabled = name.isNotBlank()
+                    colors = ButtonDefaults.buttonColors(containerColor = BidGreen, contentColor = Color.White),
+                    enabled = if (useExistingFromList) selectedExistingPlayer != null else name.isNotBlank()
                 ) {
-                    Text("ADD TO SQUAD", fontWeight = FontWeight.Bold)
+                    Text("ADD TO SQUAD", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
@@ -807,7 +939,8 @@ fun TeamPurseCard(
     onDeleteClick: () -> Unit,
     onRemoveCaptainClick: (() -> Unit)? = null,
     onRegenerateCodeClick: (() -> Unit)? = null,
-    onShareClick: (() -> Unit)? = null
+    onShareClick: (() -> Unit)? = null,
+    onAddPlayerClick: (() -> Unit)? = null
 ) {
     val teamColor = parseColorHex(team.primaryColorHex)
     val context = LocalContext.current
@@ -1019,6 +1152,29 @@ fun TeamPurseCard(
                                 Text(
                                     text = "Share",
                                     color = if (isDarkTheme) NeonBlue else LightPitchPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+
+                    if (onAddPlayerClick != null) {
+                        Surface(
+                            color = BidGreen.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, BidGreen.copy(alpha = 0.7f)),
+                            modifier = Modifier.clickable { onAddPlayerClick() }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "+ Player",
+                                    color = if (isDarkTheme) BidGreen else Color(0xFF15803D),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
