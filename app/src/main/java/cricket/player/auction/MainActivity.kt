@@ -45,6 +45,7 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector)
     object Points : Screen("points", "Points", Icons.Default.Assessment)
     object MVP : Screen("mvp", "MVP", Icons.Default.Star)
     object Settings : Screen("settings", "Settings", Icons.Default.Settings)
+    object IplArchive : Screen("ipl_archive", "IPL Archive", Icons.Default.Folder)
 }
 
 class MainActivity : ComponentActivity() {
@@ -178,6 +179,7 @@ fun MainAppStructure(viewModel: AuctionViewModel) {
                                 currentRoute == Screen.Points.route -> "POINTS TABLE"
                                 currentRoute == Screen.MVP.route -> "MVP LEADERBOARD"
                                 currentRoute == Screen.Settings.route -> "SETTINGS & BACKUP"
+                                currentRoute == Screen.IplArchive.route -> "IPL ARCHIVE FOLDER 👑"
                                 else -> "CRICKET HUB"
                             },
                             fontWeight = FontWeight.Black,
@@ -262,7 +264,7 @@ fun MainAppStructure(viewModel: AuctionViewModel) {
         },
         bottomBar = {
             // Clean up: Bottom Navigation ONLY appears inside sub-pages/tournament workspace!
-            if (!isHomeScreen) {
+            if (!isHomeScreen && currentRoute != Screen.IplArchive.route) {
                 NavigationBar(
                     containerColor = topBarContainer,
                     contentColor = if (isDarkTheme) Color.White else LightPitchText
@@ -331,8 +333,19 @@ fun MainAppStructure(viewModel: AuctionViewModel) {
                     onNavigateToScorer = {
                         navController.navigate(Screen.Scorer.route)
                     },
+                    onOpenIplArchive = {
+                        navController.navigate(Screen.IplArchive.route)
+                    },
                     exportTrigger = exportTrigger,
                     importTrigger = importTrigger
+                )
+            }
+            composable(Screen.IplArchive.route) {
+                IplArchiveScreen(
+                    viewModel = viewModel,
+                    onTournamentClick = {
+                        navController.navigate(Screen.Dashboard.route)
+                    }
                 )
             }
             composable(Screen.Dashboard.route) {

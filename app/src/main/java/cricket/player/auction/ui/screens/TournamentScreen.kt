@@ -3,6 +3,7 @@ package cricket.player.auction.ui.screens
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -44,6 +45,7 @@ fun TournamentScreen(
     onTournamentClick: (Tournament) -> Unit,
     onNavigateToAuction: () -> Unit = {},
     onNavigateToScorer: () -> Unit = {},
+    onOpenIplArchive: () -> Unit = {},
     exportTrigger: Int = 0,
     importTrigger: Int = 0
 ) {
@@ -60,7 +62,6 @@ fun TournamentScreen(
     var editingTournament by remember { mutableStateOf<Tournament?>(null) }
     var deletingTournament by remember { mutableStateOf<Tournament?>(null) }
     var searchQuery by remember { mutableStateOf("") }
-    var isIplArchiveExpanded by remember { mutableStateOf(false) }
     val pinnedTournamentIds by viewModel.pinnedTournamentIds.collectAsState()
 
     val teamCountsByTourney = remember(teams) { teams.groupingBy { it.tournamentId }.eachCount() }
@@ -580,7 +581,7 @@ fun TournamentScreen(
                                 border = androidx.compose.foundation.BorderStroke(1.dp, themeAccent.copy(alpha = 0.6f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { isIplArchiveExpanded = !isIplArchiveExpanded }
+                                    .clickable { onOpenIplArchive() }
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -590,8 +591,8 @@ fun TournamentScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                        Icon(imageVector = Icons.Default.Folder, contentDescription = null, tint = themeAccent, modifier = Modifier.size(20.dp))
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Icon(imageVector = Icons.Default.Folder, contentDescription = null, tint = themeAccent, modifier = Modifier.size(22.dp))
+                                        Spacer(modifier = Modifier.width(10.dp))
                                         Column {
                                             Text(
                                                 text = "📦 IPL Archive Folder",
@@ -600,24 +601,18 @@ fun TournamentScreen(
                                                 fontSize = 14.sp
                                             )
                                             Text(
-                                                text = "${iplArchivedTournaments.size} IPL tournaments archived",
+                                                text = "Tap to open ${iplArchivedTournaments.size} IPL tournaments in separate page",
                                                 color = textSub,
                                                 fontSize = 11.sp
                                             )
                                         }
                                     }
                                     Icon(
-                                        imageVector = if (isIplArchiveExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                        contentDescription = if (isIplArchiveExpanded) "Collapse" else "Expand",
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = "Open IPL Archive",
                                         tint = themeAccent
                                     )
                                 }
-                            }
-                        }
-
-                        if (isIplArchiveExpanded) {
-                            items(iplArchivedTournaments, key = { "ipl_${it.id}" }) { tourney ->
-                                renderTournamentCard(tourney)
                             }
                         }
                     }
@@ -882,6 +877,273 @@ fun TournamentScreen(
                     Text("Cancel", color = textSub)
                 }
             },
+            containerColor = cardBg
+        )
+    }
+}
+
+@Composable
+fun IplArchiveScreen(
+    viewModel: AuctionViewModel,
+    onTournamentClick: (Tournament) -> Unit
+) {
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+    val tournaments by viewModel.tournaments.collectAsState()
+    val activeTournamentId by viewModel.activeTournamentId.collectAsState()
+    val teams by viewModel.allTeams.collectAsState()
+    val players by viewModel.allPlayers.collectAsState()
+    val pinnedTournamentIds by viewModel.pinnedTournamentIds.collectAsState()
+    val isDarkTheme by viewModel.isDarkTheme.collectAsState()
+
+    val themeAccent = if (isDarkTheme) IplGold else LightPitchPrimary
+    val cardBg = if (isDarkTheme) StadiumCardDark else LightPitchCard
+    val surfaceBg = if (isDarkTheme) StadiumSurface else LightPitchSurface
+    val textMain = if (isDarkTheme) Color.White else LightPitchText
+    val textSub = if (isDarkTheme) Color.Gray else LightPitchSecondary
+    val screenBg = if (isDarkTheme) StadiumDark else LightPitchBackground
+
+    var searchQuery by remember { mutableStateOf("") }
+    var editingTournament by remember { mutableStateOf<Tournament?>(null) }
+    var deletingTournament by remember { mutableStateOf<Tournament?>(null) }
+
+    val teamCountsByTourney = remember(teams) { teams.groupingBy { it.tournamentId }.eachCount() }
+    val playerCountsByTourney = remember(players) { players.groupingBy { it.tournamentId }.eachCount() }
+
+    val archivedIplList = remember(tournaments, searchQuery, pinnedTournamentIds, teamCountsByTourney, playerCountsByTourney) {
+        val q = searchQuery.trim()
+        tournaments
+            .filter { it.name.contains("ipl", ignoreCase = true) }
+            .filter { t ->
+                q.isEmpty() ||
+                    t.name.contains(q, ignoreCase = true) ||
+                    t.adminCode.contains(q, ignoreCase = true) ||
+                    t.scorerInviteCode.contains(q, ignoreCase = true)
+            }
+            .sortedWith(
+                compareByDescending<Tournament> { it.id in pinnedTournamentIds }
+                    .thenByDescending { t -> (teamCountsByTourney[t.id] ?: 0) > 0 || (playerCountsByTourney[t.id] ?: 0) > 0 }
+                    .thenByDescending { it.createdAt }
+            )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(screenBg)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = "📦 IPL ARCHIVE (${archivedIplList.size})",
+            color = themeAccent,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+        Text(
+            text = "Click any IPL tournament to open its workspace",
+            color = textSub,
+            fontSize = 12.sp
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Search IPL tournaments...", color = textSub, fontSize = 12.sp) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = themeAccent, modifier = Modifier.size(18.dp)) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = textSub, modifier = Modifier.size(18.dp))
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = themeAccent,
+                unfocusedBorderColor = textSub.copy(alpha = 0.35f),
+                focusedTextColor = textMain,
+                unfocusedTextColor = textMain
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp)
+        )
+
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(archivedIplList, key = { it.id }) { tourney ->
+                val isActive = tourney.id == activeTournamentId
+                val isPinned = tourney.id in pinnedTournamentIds
+                val tCount = teamCountsByTourney[tourney.id] ?: 0
+                val pCount = playerCountsByTourney[tourney.id] ?: 0
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = cardBg),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            viewModel.selectTournament(tourney.id)
+                            onTournamentClick(tourney)
+                        },
+                    border = if (isActive) androidx.compose.foundation.BorderStroke(1.5.dp, themeAccent) else androidx.compose.foundation.BorderStroke(1.dp, surfaceBg)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(imageVector = Icons.Default.EmojiEvents, contentDescription = null, tint = themeAccent)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = tourney.name,
+                                    color = textMain,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 17.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { viewModel.togglePinTournament(tourney.id) }) {
+                                    Icon(
+                                        imageVector = Icons.Default.PushPin,
+                                        contentDescription = "Pin",
+                                        tint = if (isPinned) IplGold else textSub.copy(alpha = 0.55f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(onClick = { editingTournament = tourney }) {
+                                    Icon(imageVector = Icons.Default.Edit, contentDescription = "Edit", tint = themeAccent, modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(onClick = { deletingTournament = tourney }) {
+                                    Icon(imageVector = Icons.Default.Delete, contentDescription = "Delete", tint = UnsoldRed, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            StatChip(text = "Purse: ${tourney.defaultPurse.formatIplCurrency()}", backgroundColor = surfaceBg, textColor = textSub)
+                            StatChip(text = "Teams: $tCount", backgroundColor = surfaceBg, textColor = textMain)
+                            StatChip(text = "Players: $pCount", backgroundColor = surfaceBg, textColor = textMain)
+                        }
+
+                        if (tourney.adminCode.isNotBlank() || tourney.scorerInviteCode.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (tourney.adminCode.isNotBlank()) {
+                                    Surface(
+                                        color = if (isDarkTheme) IplGold.copy(alpha = 0.15f) else LightPitchSurface,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, themeAccent.copy(alpha = 0.4f)),
+                                        modifier = Modifier.weight(1f).clickable {
+                                            clipboardManager.setText(AnnotatedString(tourney.adminCode))
+                                            Toast.makeText(context, "🔑 Admin Code ${tourney.adminCode} copied!", Toast.LENGTH_SHORT).show()
+                                        }
+                                    ) {
+                                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text("ADMIN: ${tourney.adminCode}", color = textMain, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                        }
+                                    }
+                                }
+                                if (tourney.scorerInviteCode.isNotBlank()) {
+                                    Surface(
+                                        color = if (isDarkTheme) NeonBlue.copy(alpha = 0.15f) else LightPitchSurface,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, (if (isDarkTheme) NeonBlue else LightPitchPrimary).copy(alpha = 0.4f)),
+                                        modifier = Modifier.weight(1f).clickable {
+                                            clipboardManager.setText(AnnotatedString(tourney.scorerInviteCode))
+                                            Toast.makeText(context, "🔑 Scorer Code ${tourney.scorerInviteCode} copied!", Toast.LENGTH_SHORT).show()
+                                        }
+                                    ) {
+                                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text("SCORER: ${tourney.scorerInviteCode}", color = textMain, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                viewModel.selectTournament(tourney.id)
+                                onTournamentClick(tourney)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isActive) themeAccent else surfaceBg,
+                                contentColor = if (isActive) (if (isDarkTheme) Color.Black else Color.White) else textMain
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().height(42.dp)
+                        ) {
+                            Text(
+                                text = if (isActive) "OPEN ACTIVE WORKSPACE ⚡" else "ENTER WORKSPACE 🏆",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (editingTournament != null) {
+        val t = editingTournament!!
+        var editName by remember(t.id) { mutableStateOf(t.name) }
+        var editPurse by remember(t.id) { mutableStateOf(t.defaultPurse.toInt().toString()) }
+        AlertDialog(
+            onDismissRequest = { editingTournament = null },
+            title = { Text("Edit Tournament", color = textMain, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = editName, onValueChange = { editName = it }, label = { Text("Tournament Name") }, singleLine = true)
+                    OutlinedTextField(value = editPurse, onValueChange = { if (it.all { c -> c.isDigit() }) editPurse = it }, label = { Text("Default Purse (Crores)") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateTournament(
+                            t.copy(
+                                name = editName.trim(),
+                                defaultPurse = editPurse.toDoubleOrNull() ?: t.defaultPurse
+                            )
+                        )
+                        editingTournament = null
+                    },
+                    enabled = editName.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = Color.Black)
+                ) { Text("SAVE CHANGES", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+            },
+            dismissButton = { TextButton(onClick = { editingTournament = null }) { Text("Cancel", color = textSub) } },
+            containerColor = cardBg
+        )
+    }
+
+    if (deletingTournament != null) {
+        val t = deletingTournament!!
+        AlertDialog(
+            onDismissRequest = { deletingTournament = null },
+            title = { Text("Delete Tournament?", color = UnsoldRed, fontWeight = FontWeight.Bold) },
+            text = { Text("Delete '${t.name}' and all its teams & players?", color = textMain) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteTournament(t.id)
+                        deletingTournament = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = UnsoldRed, contentColor = Color.White)
+                ) { Text("DELETE", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+            },
+            dismissButton = { TextButton(onClick = { deletingTournament = null }) { Text("Cancel", color = textSub) } },
             containerColor = cardBg
         )
     }
