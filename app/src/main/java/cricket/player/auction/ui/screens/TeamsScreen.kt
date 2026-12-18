@@ -101,10 +101,10 @@ fun TeamsScreen(viewModel: AuctionViewModel) {
                     if (teams.isEmpty()) {
                         Modifier
                             .verticalScroll(emptyScrollState)
-                            .padding(16.dp)
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
                             .padding(bottom = 120.dp)
                     } else {
-                        Modifier.padding(16.dp)
+                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                     }
                 )
         ) {
@@ -119,13 +119,15 @@ fun TeamsScreen(viewModel: AuctionViewModel) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = "TEAMS & SQUADS",
                             color = themeAccent,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         StatChip(
                             text = "${teams.size} TEAMS",
@@ -166,7 +168,9 @@ fun TeamsScreen(viewModel: AuctionViewModel) {
                                 text = "Share All",
                                 color = textMain,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -937,13 +941,14 @@ fun TeamPurseCard(
                 }
             }
 
-            // Team Invite Code & Reset (Full Width Dedicated Row)
+            // Team Invite Code, Reset & Share (FlowRow so Share never squishes vertically)
             if (team.inviteCode.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Start
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
                         color = if (isDarkTheme) IplGold.copy(alpha = 0.15f) else LightPitchSurface,
@@ -955,7 +960,7 @@ fun TeamPurseCard(
                         }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(imageVector = Icons.Default.VpnKey, contentDescription = null, tint = if (isDarkTheme) IplGold else LightPitchPrimary, modifier = Modifier.size(12.dp))
@@ -964,7 +969,9 @@ fun TeamPurseCard(
                                 text = "INVITE: ${team.inviteCode}",
                                 color = textMain,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, tint = if (isDarkTheme) IplGold else LightPitchPrimary, modifier = Modifier.size(12.dp))
@@ -972,7 +979,6 @@ fun TeamPurseCard(
                     }
 
                     if (isAdmin && onRegenerateCodeClick != null) {
-                        Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             color = if (isDarkTheme) NeonBlue.copy(alpha = 0.15f) else LightPitchSurface,
                             shape = RoundedCornerShape(6.dp),
@@ -980,7 +986,7 @@ fun TeamPurseCard(
                             modifier = Modifier.clickable { onRegenerateCodeClick() }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(imageVector = Icons.Default.Refresh, contentDescription = null, tint = if (isDarkTheme) NeonBlue else LightPitchPrimary, modifier = Modifier.size(12.dp))
@@ -989,14 +995,15 @@ fun TeamPurseCard(
                                     text = "Reset Code 🔄",
                                     color = if (isDarkTheme) NeonBlue else LightPitchPrimary,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
                     }
 
                     if (onShareClick != null) {
-                        Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             color = (if (isDarkTheme) NeonBlue else LightPitchPrimary).copy(alpha = 0.15f),
                             shape = RoundedCornerShape(6.dp),
@@ -1004,7 +1011,7 @@ fun TeamPurseCard(
                             modifier = Modifier.clickable { onShareClick() }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(imageVector = Icons.Default.Share, contentDescription = "Share Team", tint = if (isDarkTheme) NeonBlue else LightPitchPrimary, modifier = Modifier.size(12.dp))
@@ -1013,7 +1020,9 @@ fun TeamPurseCard(
                                     text = "Share",
                                     color = if (isDarkTheme) NeonBlue else LightPitchPrimary,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }

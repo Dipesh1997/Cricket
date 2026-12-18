@@ -4274,7 +4274,9 @@ fun MatchHistoryCard(
                     Text(
                         text = if (!isCompleted) "LIVE SCORER 🏏" else "VIEW MATCH 🏏",
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
@@ -4290,7 +4292,9 @@ fun MatchHistoryCard(
                         text = "Scorecard",
                         color = themeAccent,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
