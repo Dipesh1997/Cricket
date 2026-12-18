@@ -73,11 +73,14 @@ data class MatchScorebugSnapshot(
     val lastBallBatsmanName: String = "",
     val rrr: String = "0.00",
     val topBatterStat: String = "",
-    val topBowlerStat: String = ""
+    val topBowlerStat: String = "",
+    val matchStatus: String = "",
+    val winnerTeamName: String = "",
+    val resultSummary: String = ""
 )
 
 enum class BroadcastAnimKind {
-    FOUR, SIX, WICKET, FIFTY, HUNDRED, TARGET_CHASE
+    FOUR, SIX, WICKET, FIFTY, HUNDRED, TARGET_CHASE, VICTORY
 }
 
 data class BroadcastAnimState(
@@ -128,6 +131,7 @@ object LiveStreamSessionManager {
     private var prevInnings: Int = 1
     private val celebratedMilestones = mutableSetOf<String>()
     private val celebratedTargets = mutableSetOf<String>()
+    private val celebratedVictories = mutableSetOf<String>()
 
     private val _isAuctionBroadcastActive = MutableStateFlow(false)
     val isAuctionBroadcastActive: StateFlow<Boolean> = _isAuctionBroadcastActive.asStateFlow()
@@ -734,8 +738,21 @@ object LiveStreamSessionManager {
                 prevBallCount = snapshot.totalBallCount
                 prevInnings = snapshot.currentInnings
             } else {
-                // 2nd Innings Target + RRR Pop-up when chase begins
-                if (snapshot.currentInnings == 2 &&
+                // Victory animation when target chased down, overs completed, all out, or result declared
+                if (snapshot.matchStatus == "COMPLETED" &&
+                    celebratedVictories.add("${snapshot.matchId}:${snapshot.resultSummary}")
+                ) {
+                    val winTitle = if (snapshot.winnerTeamName.isNotBlank()) {
+                        "🏆  VICTORY! ${snapshot.winnerTeamName.uppercase()}"
+                    } else {
+                        "🏆  MATCH CONCLUDED!"
+                    }
+                    triggerBroadcastAnimation(
+                        kind = BroadcastAnimKind.VICTORY,
+                        title = winTitle,
+                        subtitle = snapshot.resultSummary.ifBlank { "CHAMPION CROWNED!" }.uppercase()
+                    )
+                } else if (snapshot.currentInnings == 2 &&
                     (prevInnings == 1 || (snapshot.runs == 0 && snapshot.wickets == 0 && snapshot.oversStr == "0.0")) &&
                     celebratedTargets.add("${snapshot.matchId}:${snapshot.targetRuns}")
                 ) {
@@ -808,7 +825,11 @@ object LiveStreamSessionManager {
 
     private fun triggerBroadcastAnimation(kind: BroadcastAnimKind, title: String, subtitle: String) {
         val start = System.currentTimeMillis()
-        val duration = if (kind == BroadcastAnimKind.TARGET_CHASE) 4500L else 3600L
+        val duration = when (kind) {
+            BroadcastAnimKind.VICTORY -> 6500L
+            BroadcastAnimKind.TARGET_CHASE -> 4500L
+            else -> 3600L
+        }
         activeAnim = BroadcastAnimState(kind, title, subtitle, start, duration)
         animJob?.cancel()
         animJob = managerScope.launch {
@@ -900,6 +921,7 @@ object LiveStreamSessionManager {
                 BroadcastAnimKind.FIFTY -> Triple(14, 58, 42) to Triple(74, 222, 128)
                 BroadcastAnimKind.HUNDRED -> Triple(68, 44, 6) to Triple(253, 224, 71)
                 BroadcastAnimKind.TARGET_CHASE -> Triple(15, 48, 66) to Triple(45, 212, 191)
+                BroadcastAnimKind.VICTORY -> Triple(12, 54, 34) to Triple(250, 204, 21)
             }
             val bannerAlpha = (alphaFactor * 245).toInt().coerceIn(0, 255)
             val bannerRect = RectF(100f, 10f + slideY, w - 100f, 112f + slideY)
@@ -929,6 +951,16 @@ object LiveStreamSessionManager {
             }
             canvas.drawText(anim.title, w / 2f, 56f + slideY, animTitlePaint)
             canvas.drawText(anim.subtitle, w / 2f, 92f + slideY, animSubPaint)
+            if (anim.kind == BroadcastAnimKind.VICTORY || anim.kind == BroadcastAnimKind.HUNDRED || anim.kind == BroadcastAnimKind.FIFTY) {
+                val sparkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.argb((alphaFactor * 220).toInt(), 250, 204, 21)
+                }
+                val offset = (pulse * 14f)
+                canvas.drawCircle(140f + offset, 36f + slideY, 6f, sparkPaint)
+                canvas.drawCircle(w - 140f - offset, 36f + slideY, 6f, sparkPaint)
+                canvas.drawCircle(165f - offset, 82f + slideY, 4f, sparkPaint)
+                canvas.drawCircle(w - 165f + offset, 82f + slideY, 4f, sparkPaint)
+            }
         }
 
         // ---------------- 5-SECOND KEY STATS CAROUSEL STRIP ----------------
@@ -1049,8 +1081,12 @@ object LiveStreamSessionManager {
         }
         canvas.drawText("▸ ${s.strikerName.uppercase().take(18)}", 24f, 80f, strikerPaint)
         canvas.drawText("${s.strikerRuns} (${s.strikerBalls})", 612f, 80f, batScorePaint)
-        canvas.drawText("  ${s.nonStrikerName.uppercase().take(18)}", 24f, 118f, nonStrikerPaint)
-        canvas.drawText("${s.nonStrikerRuns} (${s.nonStrikerBalls})", 612f, 118f, batScorePaint)
+        if (s.nonStrikerName.startsWith("NO NON-STRIKER")) {
+            canvas.drawText("  ⚡ SOLO BATTING (LAST MAN)", 24f, 118f, nonStrikerPaint)
+        } else if (s.nonStrikerName.isNotBlank()) {
+            canvas.drawText("  ${s.nonStrikerName.uppercase().take(18)}", 24f, 118f, nonStrikerPaint)
+            canvas.drawText("${s.nonStrikerRuns} (${s.nonStrikerBalls})", 612f, 118f, batScorePaint)
+        }
 
         // Right header strip: Team A vs Team B
         val bowlPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

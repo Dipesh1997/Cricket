@@ -2691,7 +2691,7 @@ fun buildMatchScorebugSnapshot(
         strikerName = striker?.name ?: "Striker",
         strikerRuns = sRuns,
         strikerBalls = sBalls,
-        nonStrikerName = nonStriker?.name ?: "Non-Striker",
+        nonStrikerName = nonStriker?.name ?: if (match.isLastPlayerBattingAllowed) "NO NON-STRIKER (LAST MAN)" else "",
         nonStrikerRuns = nsRuns,
         nonStrikerBalls = nsBalls,
         overNumberDisplay = overIdx + 1,
@@ -2706,7 +2706,10 @@ fun buildMatchScorebugSnapshot(
         lastBallBatsmanName = lastBallBatsmanName,
         rrr = rrr,
         topBatterStat = topBatterStat,
-        topBowlerStat = topBowlerStat
+        topBowlerStat = topBowlerStat,
+        matchStatus = match.status.name,
+        winnerTeamName = teams.find { it.id == match.winnerTeamId }?.name.orEmpty(),
+        resultSummary = match.resultSummary
     )
 }
 

@@ -248,7 +248,10 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                 Toast.makeText(context, "🏁 Innings 1 Ended! 2nd Innings Started. Target: ${(activeMatch?.teamARuns ?: 0) + 1}", Toast.LENGTH_LONG).show()
             }
         }
-        if (activeMatch != null && (strikerId == null || nonStrikerId == null || bowlerId == null)) {
+        val isSoloLastManNow = activeMatch != null && activeMatch.isLastPlayerBattingAllowed &&
+            ((activeMatch.currentInnings == 1 && activeMatch.teamAWickets >= (battingPlayers.size - 1).coerceAtLeast(1)) ||
+             (activeMatch.currentInnings == 2 && activeMatch.teamBWickets >= (battingPlayers.size - 1).coerceAtLeast(1)))
+        if (activeMatch != null && (strikerId == null || (!isSoloLastManNow && nonStrikerId == null) || bowlerId == null)) {
             val lastBallOfInnings = currentInningsBalls.lastOrNull()
             if (lastBallOfInnings != null) {
                 var restoredStriker: String? = lastBallOfInnings.strikerId.takeIf { it.isNotBlank() }
@@ -267,7 +270,11 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                     restoredNonStriker = tmp
                 }
                 if (strikerId == null) strikerId = restoredStriker ?: battingPlayers.firstOrNull()?.id
-                if (nonStrikerId == null) nonStrikerId = restoredNonStriker ?: battingPlayers.getOrNull(1)?.id ?: battingPlayers.firstOrNull()?.id
+                if (nonStrikerId == null && !isSoloLastManNow && restoredNonStriker != null) {
+                    nonStrikerId = restoredNonStriker
+                } else if (nonStrikerId == null && !isSoloLastManNow && !activeMatch.isLastPlayerBattingAllowed) {
+                    nonStrikerId = battingPlayers.getOrNull(1)?.id ?: battingPlayers.firstOrNull()?.id
+                }
 
                 val legalTotal = currentInningsBalls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
                 val oversDone = legalTotal >= activeMatch.totalOvers * 6
@@ -281,8 +288,8 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                 if (strikerId == null || battingPlayers.none { it.id == strikerId }) {
                     strikerId = battingPlayers.firstOrNull()?.id
                 }
-                if (nonStrikerId == null || battingPlayers.none { it.id == nonStrikerId }) {
-                    nonStrikerId = battingPlayers.getOrNull(1)?.id ?: battingPlayers.firstOrNull()?.id
+                if (!isSoloLastManNow && (nonStrikerId == null || battingPlayers.none { it.id == nonStrikerId })) {
+                    nonStrikerId = if (battingPlayers.size > 1) battingPlayers.getOrNull(1)?.id else null
                 }
                 // Do NOT auto-assign bowlerId when no balls bowled yet — force explicit bowler selection
             }
@@ -1825,11 +1832,37 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
 
                                 // Non-Striker Row
                                 val isLastBatsmanSolo = match.isLastPlayerBattingAllowed &&
-                                        ((currentInnings == 1 && match.teamAWickets >= (battingPlayers.size.coerceAtLeast(10) - 1)) ||
-                                         (currentInnings == 2 && match.teamBWickets >= (battingPlayers.size.coerceAtLeast(10) - 1)))
+                                        (nonStriker == null ||
+                                        ((currentInnings == 1 && match.teamAWickets >= (battingPlayers.size - 1).coerceAtLeast(1)) ||
+                                         (currentInnings == 2 && match.teamBWickets >= (battingPlayers.size - 1).coerceAtLeast(1))))
 
                                 if (isLastBatsmanSolo) {
-                                    Text("⚡ [SOLO BATTING - LAST BATSMAN]", color = NeonBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "⚡ SOLO BATTING (NO NON-STRIKER)",
+                                            color = NeonBlue,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        val remNonStrikers = battingPlayers.filter { it.id != strikerId }
+                                        if (remNonStrikers.isNotEmpty()) {
+                                            DropdownPlayerPicker(
+                                                selectedPlayer = null,
+                                                players = remNonStrikers,
+                                                title = "Select Non-Striker",
+                                                isCompact = true,
+                                                isDarkTheme = isDarkTheme,
+                                                allowNone = true,
+                                                noneLabel = "No Non-Striker (Last Man)",
+                                                onNoneSelected = { nonStrikerId = null },
+                                                onPlayerSelected = { nonStrikerId = it.id }
+                                            )
+                                        }
+                                    }
                                 } else if (nonStriker != null) {
                                     val nsBalls = currentInningsBalls.filter { it.strikerId == nonStriker.id }
                                     val nsRuns = nsBalls.sumOf { it.runsScored }
@@ -1869,6 +1902,9 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                                                 title = "Select Non-Striker",
                                                 isCompact = true,
                                                 isDarkTheme = isDarkTheme,
+                                                allowNone = match.isLastPlayerBattingAllowed,
+                                                noneLabel = "No Non-Striker (Last Man)",
+                                                onNoneSelected = { nonStrikerId = null },
                                                 onPlayerSelected = { nonStrikerId = it.id }
                                             )
                                         }
@@ -4104,6 +4140,14 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                                 } else if (effectiveDismissedId == nonStrikerId) {
                                     nonStrikerId = nextId
                                 }
+                            } else if (!isAllOut && match.isLastPlayerBattingAllowed) {
+                                // Last player batting alone: keep surviving batter on strike with no non-striker
+                                if (effectiveDismissedId == strikerId) {
+                                    strikerId = nonStrikerId
+                                    nonStrikerId = null
+                                } else if (effectiveDismissedId == nonStrikerId) {
+                                    nonStrikerId = null
+                                }
                             }
 
                             // Check end of over on wicket ball
@@ -4133,22 +4177,41 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
         )
     }
 
-    // --- Declare Winner Modal (Concluded match pop-up) ---
+    // --- Declare Winner Modal (Concluded match pop-up with Victory Animation) ---
     if (showDeclareWinnerPopup && activeMatch != null && activeMatch.status == MatchStatus.COMPLETED) {
         val match = activeMatch
         val winnerTeam = teams.find { it.id == match.winnerTeamId }
         val teamA = teams.find { it.id == match.teamAId }
         val teamB = teams.find { it.id == match.teamBId }
+        val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "victoryPulse")
+        val trophyScale by infiniteTransition.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.15f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(650),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+            ),
+            label = "trophyScale"
+        )
 
         AlertDialog(
             onDismissRequest = { showDeclareWinnerPopup = false },
             icon = {
-                Icon(
-                    imageVector = Icons.Default.EmojiEvents,
-                    contentDescription = null,
-                    tint = themeAccent,
-                    modifier = Modifier.size(48.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(themeAccent.copy(alpha = 0.16f))
+                        .border(2.dp, themeAccent, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.EmojiEvents,
+                        contentDescription = null,
+                        tint = themeAccent,
+                        modifier = Modifier.size((42 * trophyScale).dp)
+                    )
+                }
             },
             title = {
                 Column(
@@ -4156,7 +4219,7 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "🏆 MATCH CONCLUDED!",
+                        text = "✨ 🏆 VICTORY! 🏆 ✨",
                         color = themeAccent,
                         fontWeight = FontWeight.Black,
                         fontSize = 18.sp
@@ -5143,6 +5206,9 @@ fun DropdownPlayerPicker(
     title: String = "Select Player",
     isCompact: Boolean = false,
     isDarkTheme: Boolean = true,
+    allowNone: Boolean = false,
+    noneLabel: String = "No Non-Striker (Last Man)",
+    onNoneSelected: (() -> Unit)? = null,
     onPlayerSelected: (Player) -> Unit
 ) {
     val cardBg = if (isDarkTheme) StadiumCardDark else LightPitchCard
@@ -5219,6 +5285,27 @@ fun DropdownPlayerPicker(
                             .heightIn(max = 280.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        if (allowNone && onNoneSelected != null) {
+                            item {
+                                Surface(
+                                    onClick = {
+                                        onNoneSelected()
+                                        showDialog = false
+                                    },
+                                    color = if (selectedPlayer == null) NeonBlue.copy(alpha = 0.2f) else surfaceBg,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = if (selectedPlayer == null) androidx.compose.foundation.BorderStroke(1.dp, NeonBlue) else null,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("⚡ $noneLabel", color = NeonBlue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                        }
                         items(players) { player ->
                             val isSelected = player.id == selectedPlayer?.id
                             Surface(
