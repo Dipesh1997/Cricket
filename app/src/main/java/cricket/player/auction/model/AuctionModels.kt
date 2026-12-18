@@ -29,6 +29,20 @@ enum class MatchStatus(val label: String) {
     COMPLETED("Completed")
 }
 
+enum class MatchTag(val label: String, val shortLabel: String) {
+    LEAGUE("League Match", "LEAGUE"),
+    QUALIFIER("Qualifier", "QUALIFIER"),
+    ELIMINATOR("Eliminator", "ELIMINATOR"),
+    SEMIFINAL("Semi-Final", "SEMI-FINAL"),
+    FINAL("Final", "FINAL");
+
+    companion object {
+        fun fromKey(key: String?): MatchTag {
+            return entries.firstOrNull { it.name.equals(key, ignoreCase = true) } ?: LEAGUE
+        }
+    }
+}
+
 enum class ExtraType {
     NONE,
     WIDE,
@@ -179,7 +193,8 @@ data class Match(
     val currentBowlerId: String? = null,
     val matchDate: Long = System.currentTimeMillis(),
     val resultSummary: String = "",
-    val liveStreamUrl: String = ""
+    val liveStreamUrl: String = "",
+    val matchTag: String = "LEAGUE"
 )
 
 data class BallRecord(

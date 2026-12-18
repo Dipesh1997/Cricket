@@ -62,6 +62,19 @@ class DeviceTournamentManager(context: Context) {
         prefs.edit().putBoolean("is_dark_theme", isDark).apply()
     }
 
+    fun getPinnedTournamentIds(): Set<String> {
+        return prefs.getStringSet("pinned_tournament_ids", null)?.toSet() ?: emptySet()
+    }
+
+    fun togglePinTournament(tournamentId: String): Set<String> {
+        val current = getPinnedTournamentIds().toMutableSet()
+        if (!current.add(tournamentId)) {
+            current.remove(tournamentId)
+        }
+        prefs.edit().putStringSet("pinned_tournament_ids", current).apply()
+        return current
+    }
+
     fun setMyTournaments(tournamentIds: Set<String>, roleMap: Map<String, String> = emptyMap()) {
         val editor = prefs.edit()
         editor.putStringSet("my_tournament_ids", tournamentIds)

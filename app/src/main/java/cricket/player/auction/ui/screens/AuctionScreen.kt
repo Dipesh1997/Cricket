@@ -1179,12 +1179,13 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = BidGreen, contentColor = Color.Black),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     modifier = Modifier.weight(1f),
                                     enabled = activePlayer != null && highestBidderTeam != null && activePlayer?.status != PlayerStatus.SOLD
                                 ) {
-                                    Icon(imageVector = Icons.Default.Gavel, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("SELL BID", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Icon(imageVector = Icons.Default.Gavel, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("SELL BID", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
                                 }
 
                                 Button(
@@ -1198,13 +1199,14 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = Color.Black),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     modifier = Modifier.weight(1f),
                                     enabled = activePlayer != null && effectiveBiddingTeam != null && activePlayer?.status != PlayerStatus.SOLD &&
                                         !(activePlayer?.isFixedSet == true && setQuotaPerTeam > 0 && (teamPickedCounts[effectiveBiddingTeam?.id] ?: 0) >= setQuotaPerTeam)
                                 ) {
-                                    Icon(imageVector = Icons.Default.Sell, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("SELL BASE PRICE", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Icon(imageVector = Icons.Default.Sell, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("BASE SELL", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
                                 }
                             }
 
@@ -1216,12 +1218,13 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
                                 Button(
                                     onClick = { viewModel.markActivePlayerUnsold() },
                                     colors = ButtonDefaults.buttonColors(containerColor = UnsoldRed),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     modifier = Modifier.weight(1f),
                                     enabled = activePlayer != null && activePlayer?.status != PlayerStatus.SOLD
                                 ) {
-                                    Icon(imageVector = Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("MARK UNSOLD", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Icon(imageVector = Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("UNSOLD", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
                                 }
 
                                 Button(
@@ -1234,12 +1237,13 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
                                         containerColor = if (canUndoBid) (if (isDarkTheme) Color(0xFFFF9800) else Color(0xFFE65100)) else Color.Gray.copy(alpha = 0.5f),
                                         contentColor = Color.White
                                     ),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     modifier = Modifier.weight(1f),
                                     enabled = canUndoBid
                                 ) {
-                                    Icon(imageVector = Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("UNDO BID", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Icon(imageVector = Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("UNDO BID", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
                                 }
                             }
 
@@ -1260,12 +1264,13 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
                                         containerColor = if (canEditSold) (if (isDarkTheme) NeonBlue else LightPitchPrimary) else Color.Gray.copy(alpha = 0.5f),
                                         contentColor = Color.White
                                     ),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     modifier = Modifier.weight(1f),
                                     enabled = canEditSold
                                 ) {
-                                    Icon(imageVector = Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("EDIT SOLD ₹", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Icon(imageVector = Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("EDIT SOLD ₹", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
                                 }
 
                                 Button(
@@ -1281,12 +1286,13 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
                                         containerColor = if (canUndoSold) (if (isDarkTheme) Color(0xFF9C27B0) else Color(0xFF6A1B9A)) else Color.Gray.copy(alpha = 0.5f),
                                         contentColor = Color.White
                                     ),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     modifier = Modifier.weight(1f),
                                     enabled = canUndoSold
                                 ) {
-                                    Icon(imageVector = Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("UNDO SOLD", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Icon(imageVector = Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("UNDO SOLD", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
                                 }
                             }
 

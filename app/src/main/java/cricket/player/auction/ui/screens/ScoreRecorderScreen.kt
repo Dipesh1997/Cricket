@@ -130,6 +130,11 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
     var showCameraStreamPreview by remember { mutableStateOf(false) }
     var isBackgroundCameraOn by remember { mutableStateOf(false) }
     var showDirectEndMatchModal by remember { mutableStateOf(false) }
+    var showMatchTagModal by remember { mutableStateOf(false) }
+    var selectedNewMatchTag by remember { mutableStateOf("LEAGUE") }
+    var showManualOptionsModal by remember { mutableStateOf(false) }
+    var showRetiredPlayerModal by remember { mutableStateOf(false) }
+    var showPenaltyModal by remember { mutableStateOf(false) }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -887,8 +892,26 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                         }
                     }
 
-                    // 8. UI Mode Switcher (Classic Crichunt / Modern / Spectator Preview) + BG Cam + Status actions
+                    // 8. UI Mode Switcher (Classic Crichunt / Modern / Spectator Preview) + Match Tag + BG Cam
                     if (canScore) {
+                        val currentTag = MatchTag.fromKey(activeMatch?.matchTag)
+                        Surface(
+                            onClick = { showMatchTagModal = true },
+                            color = IplGold.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, IplGold)
+                        ) {
+                            Text(
+                                text = "🏷️ ${currentTag.shortLabel}",
+                                color = if (isDarkTheme) IplGold else LightPitchText,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
+
                         Surface(
                             onClick = {
                                 if (isBackgroundCameraOn) {
@@ -1396,7 +1419,7 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                                         ) {
                                             Icon(Icons.Default.AddCircle, contentDescription = null, modifier = Modifier.size(15.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("+ CREATE NEXT MATCH 🏏", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                                            Text("+ NEXT MATCH 🏏", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, maxLines = 1, softWrap = false)
                                         }
 
                                         if (isEditable) {
@@ -1413,7 +1436,7 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                                             ) {
                                                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
                                                 Spacer(modifier = Modifier.width(3.dp))
-                                                Text("Edit Match ✏️", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                                Text("Edit Match ✏️", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
                                             }
                                         }
                                     }
@@ -1592,7 +1615,7 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                                         ) {
                                             Icon(imageVector = Icons.Default.SwapHoriz, contentDescription = null, tint = themeAccent, modifier = Modifier.size(12.dp))
                                             Spacer(modifier = Modifier.width(3.dp))
-                                            Text("Swap Strike", color = textMain, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text("Swap Strike", color = textMain, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                         }
                                     }
                                 }
@@ -2161,6 +2184,19 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                                             Text("UNDO", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
                                         }
 
+                                        // Manual Options Button (Retired, Declare, Change Striker, Penalty)
+                                        Button(
+                                            onClick = { showManualOptionsModal = true },
+                                            colors = ButtonDefaults.buttonColors(containerColor = IplGold.copy(alpha = 0.22f), contentColor = if (isDarkTheme) IplGold else LightPitchText),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, IplGold),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                                            modifier = Modifier.weight(1f).height(42.dp),
+                                            enabled = isEditable
+                                        ) {
+                                            Text("⚙️ Manual", fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                                        }
+
                                         // Undo End Innings or Reopen
                                         if (currentInnings == 2 || match.status == MatchStatus.COMPLETED) {
                                             Button(
@@ -2538,13 +2574,264 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = BidGreen, contentColor = Color.Black)
                 ) {
-                    Text("DECLARE WINNER & UPDATE NRR 🏆", fontWeight = FontWeight.ExtraBold)
+                    Text("DECLARE WINNER 🏆", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDirectEndMatchModal = false }) {
                     Text("Cancel", color = Color.Gray)
                 }
+            },
+            containerColor = cardBg
+        )
+    }
+
+    // --- Match Tag Selector Modal (League / Qualifier / Eliminator / Semi-Final / Final) ---
+    if (showMatchTagModal && activeMatch != null) {
+        val m = activeMatch!!
+        AlertDialog(
+            onDismissRequest = { showMatchTagModal = false },
+            title = { Text("🏷️ Match Stage / Tag", color = themeAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Select the tag shown on this match & YouTube Live broadcast:", color = textSub, fontSize = 12.sp)
+                    MatchTag.entries.forEach { tag ->
+                        val selected = m.matchTag.equals(tag.name, ignoreCase = true)
+                        Button(
+                            onClick = {
+                                viewModel.updateMatchTag(m.id, tag.name)
+                                showMatchTagModal = false
+                                Toast.makeText(context, "🏷️ Match tagged as ${tag.label}", Toast.LENGTH_SHORT).show()
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (selected) themeAccent else surfaceBg,
+                                contentColor = if (selected) (if (isDarkTheme) Color.Black else Color.White) else textMain
+                            ),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(tag.label, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showMatchTagModal = false }) { Text("Close", color = textSub) }
+            },
+            containerColor = cardBg
+        )
+    }
+
+    // --- Manual Match Controls Modal (Retired, Declare, Change Striker, Penalty) ---
+    if (showManualOptionsModal && activeMatch != null) {
+        val m = activeMatch!!
+        AlertDialog(
+            onDismissRequest = { showManualOptionsModal = false },
+            title = { Text("⚙️ Manual Match Controls", color = themeAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            showManualOptionsModal = false
+                            showRetiredPlayerModal = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = surfaceBg, contentColor = textMain),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("🏏 Retired Player (Retire Hurt / Out)", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = {
+                            showManualOptionsModal = false
+                            showEndInningsConfirmModal = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = surfaceBg, contentColor = textMain),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("📢 Declare / End Current Innings", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = {
+                            val tmp = strikerId
+                            strikerId = nonStrikerId
+                            nonStrikerId = tmp
+                            showManualOptionsModal = false
+                            Toast.makeText(context, "⇄ Striker swapped (Half Run / Manual)", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonBlue.copy(alpha = 0.2f), contentColor = NeonBlue),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, NeonBlue),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("⇄ Change Striker (Half Run / Swap)", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = {
+                            showManualOptionsModal = false
+                            showPenaltyModal = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = IplGold.copy(alpha = 0.2f), contentColor = if (isDarkTheme) IplGold else LightPitchText),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, IplGold),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("⚖️ Penalty Runs (+5 / Custom)", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = {
+                            showManualOptionsModal = false
+                            showMatchTagModal = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = surfaceBg, contentColor = textMain),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("🏷️ Change Match Tag (${MatchTag.fromKey(m.matchTag).label})", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showManualOptionsModal = false }) { Text("Close", color = textSub) }
+            },
+            containerColor = cardBg
+        )
+    }
+
+    // --- Retired Player Replacement Modal ---
+    if (showRetiredPlayerModal && activeMatch != null) {
+        val m = activeMatch!!
+        val currentInn = m.currentInnings
+        val batPlayers = if (currentInn == 1) {
+            players.filter { it.soldToTeamId == m.teamAId }
+        } else {
+            players.filter { it.soldToTeamId == m.teamBId }
+        }
+        val availableReplacements = batPlayers.filter { it.id != strikerId && it.id != nonStrikerId }
+        var retireStriker by remember { mutableStateOf(true) }
+        var replacementId by remember { mutableStateOf(availableReplacements.firstOrNull()?.id) }
+
+        AlertDialog(
+            onDismissRequest = { showRetiredPlayerModal = false },
+            title = { Text("🏏 Retired Player", color = themeAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Select which batsman is retiring:", color = textSub, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { retireStriker = true },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (retireStriker) themeAccent else surfaceBg,
+                                contentColor = if (retireStriker) (if (isDarkTheme) Color.Black else Color.White) else textMain
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Striker", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                        Button(
+                            onClick = { retireStriker = false },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (!retireStriker) themeAccent else surfaceBg,
+                                contentColor = if (!retireStriker) (if (isDarkTheme) Color.Black else Color.White) else textMain
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Non-Striker", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                    }
+                    Text("Select replacement batsman:", color = textSub, fontSize = 12.sp)
+                    if (availableReplacements.isEmpty()) {
+                        Text("No other squad players available.", color = UnsoldRed, fontSize = 12.sp)
+                    } else {
+                        DropdownPlayerPicker(
+                            selectedPlayer = availableReplacements.find { it.id == replacementId } ?: availableReplacements.first(),
+                            players = availableReplacements,
+                            onPlayerSelected = { replacementId = it.id }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val rep = replacementId ?: availableReplacements.firstOrNull()?.id
+                        if (rep != null) {
+                            if (retireStriker) strikerId = rep else nonStrikerId = rep
+                            Toast.makeText(context, "🏏 Retired player replaced!", Toast.LENGTH_SHORT).show()
+                        }
+                        showRetiredPlayerModal = false
+                    },
+                    enabled = availableReplacements.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = BidGreen, contentColor = Color.White)
+                ) {
+                    Text("Confirm Retire", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRetiredPlayerModal = false }) { Text("Cancel", color = textSub) }
+            },
+            containerColor = cardBg
+        )
+    }
+
+    // --- Penalty Runs Modal ---
+    if (showPenaltyModal && activeMatch != null) {
+        val m = activeMatch!!
+        var toBatting by remember { mutableStateOf(true) }
+        var penaltyRuns by remember { mutableStateOf("5") }
+        AlertDialog(
+            onDismissRequest = { showPenaltyModal = false },
+            title = { Text("⚖️ Award Penalty Runs", color = themeAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Award penalty runs to:", color = textSub, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { toBatting = true },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (toBatting) themeAccent else surfaceBg,
+                                contentColor = if (toBatting) (if (isDarkTheme) Color.Black else Color.White) else textMain
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Batting Team", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                        }
+                        Button(
+                            onClick = { toBatting = false },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (!toBatting) themeAccent else surfaceBg,
+                                contentColor = if (!toBatting) (if (isDarkTheme) Color.Black else Color.White) else textMain
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Bowling Team", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                        }
+                    }
+                    OutlinedTextField(
+                        value = penaltyRuns,
+                        onValueChange = { if (it.all { ch -> ch.isDigit() }) penaltyRuns = it },
+                        label = { Text("Penalty Runs (default 5)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val pts = penaltyRuns.toIntOrNull()?.coerceIn(1, 50) ?: 5
+                        viewModel.applyPenaltyRuns(m.id, toBatting, pts)
+                        showPenaltyModal = false
+                        Toast.makeText(context, "⚖️ +$pts penalty runs awarded!", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = BidGreen, contentColor = Color.White)
+                ) {
+                    Text("Apply Penalty", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPenaltyModal = false }) { Text("Cancel", color = textSub) }
             },
             containerColor = cardBg
         )
@@ -2878,6 +3165,32 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                         )
                     }
 
+                    Text("Match Stage / Tag", color = Color.LightGray, fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        MatchTag.entries.forEach { tag ->
+                            val isSel = selectedNewMatchTag == tag.name
+                            Surface(
+                                onClick = { selectedNewMatchTag = tag.name },
+                                color = if (isSel) IplGold else surfaceBg,
+                                shape = RoundedCornerShape(8.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, if (isSel) IplGold else Color.Gray.copy(alpha = 0.4f))
+                            ) {
+                                Text(
+                                    text = tag.label,
+                                    color = if (isSel) Color.Black else textMain,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
                     if (!hasSquadPlayers && selectedTeamAId.isNotBlank() && selectedTeamBId.isNotBlank()) {
                         Surface(
                             color = UnsoldRed.copy(alpha = 0.15f),
@@ -2956,7 +3269,7 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                     colors = ButtonDefaults.buttonColors(containerColor = IplGold, contentColor = Color.Black),
                     enabled = selectedTeamAId.isNotBlank() && selectedTeamBId.isNotBlank() && hasSquadPlayers
                 ) {
-                    Text("TOSS COIN & DECIDE 🪙", fontWeight = FontWeight.ExtraBold)
+                    Text("TOSS COIN & DECIDE 🪙", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
@@ -2995,7 +3308,8 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                         totalOvers = overs,
                         isLastPlayerBattingAllowed = isLastPlayerBattingAllowed,
                         tossWinnerTeamId = winnerTeam.id,
-                        tossDecision = decision
+                        tossDecision = decision,
+                        matchTag = selectedNewMatchTag
                     )
                     showCoinTossModal = false
                     isViewingLiveMatch = true

@@ -30,6 +30,13 @@ class LocalCricketRepository(context: Context) {
     private val _hideDemoData = MutableStateFlow(deviceTourneyManager.isHideDemoData())
     val hideDemoData: StateFlow<Boolean> = _hideDemoData.asStateFlow()
 
+    private val _pinnedTournamentIds = MutableStateFlow<Set<String>>(deviceTourneyManager.getPinnedTournamentIds())
+    val pinnedTournamentIds: StateFlow<Set<String>> = _pinnedTournamentIds.asStateFlow()
+
+    fun togglePinTournament(tournamentId: String) {
+        _pinnedTournamentIds.value = deviceTourneyManager.togglePinTournament(tournamentId)
+    }
+
     private val _tournaments = MutableStateFlow<List<Tournament>>(emptyList())
     val tournaments: StateFlow<List<Tournament>> = _tournaments.asStateFlow()
 
@@ -1621,7 +1628,8 @@ class LocalCricketRepository(context: Context) {
         totalOvers: Int,
         isLastPlayerBattingAllowed: Boolean,
         tossWinnerTeamId: String? = null,
-        tossDecision: String? = null
+        tossDecision: String? = null,
+        matchTag: String = "LEAGUE"
     ): Match {
         val newMatch = Match(
             id = "m_${System.currentTimeMillis()}",
@@ -1633,12 +1641,33 @@ class LocalCricketRepository(context: Context) {
             tossWinnerTeamId = tossWinnerTeamId,
             tossDecision = tossDecision,
             status = MatchStatus.SCHEDULED,
-            currentInnings = 1
+            currentInnings = 1,
+            matchTag = matchTag
         )
         _matches.value = _matches.value + newMatch
         _activeMatchId.value = newMatch.id
         persistAsync()
         return newMatch
+    }
+
+    fun updateMatchTag(matchId: String, matchTag: String) {
+        _matches.value = _matches.value.map {
+            if (it.id == matchId) it.copy(matchTag = matchTag) else it
+        }
+        persistAsync()
+    }
+
+    fun applyPenaltyRuns(matchId: String, toBattingTeam: Boolean, runs: Int) {
+        if (runs <= 0) return
+        val match = _matches.value.find { it.id == matchId } ?: return
+        val targetInnings = if (toBattingTeam) match.currentInnings else (if (match.currentInnings == 1) 2 else 1)
+        val updated = if (targetInnings == 1) {
+            match.copy(teamARuns = match.teamARuns + runs)
+        } else {
+            match.copy(teamBRuns = match.teamBRuns + runs)
+        }
+        _matches.value = _matches.value.map { if (it.id == matchId) updated else it }
+        persistAsync()
     }
 
     fun setActiveMatch(matchId: String) {

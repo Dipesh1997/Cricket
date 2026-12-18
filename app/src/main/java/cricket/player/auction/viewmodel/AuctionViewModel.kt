@@ -143,9 +143,14 @@ class AuctionViewModel(application: Application) : AndroidViewModel(application)
     val activeMatchId: StateFlow<String?> = localRepository.activeMatchId
     val ballRecords: StateFlow<List<BallRecord>> = localRepository.ballRecords
     val hideDemoData: StateFlow<Boolean> = localRepository.hideDemoData
+    val pinnedTournamentIds: StateFlow<Set<String>> = localRepository.pinnedTournamentIds
 
     fun setHideDemoData(hide: Boolean) {
         localRepository.setHideDemoData(hide)
+    }
+
+    fun togglePinTournament(tournamentId: String) {
+        localRepository.togglePinTournament(tournamentId)
     }
 
     private val _currentUser = MutableStateFlow(
@@ -498,9 +503,18 @@ class AuctionViewModel(application: Application) : AndroidViewModel(application)
         totalOvers: Int,
         isLastPlayerBattingAllowed: Boolean,
         tossWinnerTeamId: String? = null,
-        tossDecision: String? = null
+        tossDecision: String? = null,
+        matchTag: String = "LEAGUE"
     ): Match {
-        return localRepository.createMatch(teamAId, teamBId, totalOvers, isLastPlayerBattingAllowed, tossWinnerTeamId, tossDecision)
+        return localRepository.createMatch(teamAId, teamBId, totalOvers, isLastPlayerBattingAllowed, tossWinnerTeamId, tossDecision, matchTag)
+    }
+
+    fun updateMatchTag(matchId: String, matchTag: String) {
+        localRepository.updateMatchTag(matchId, matchTag)
+    }
+
+    fun applyPenaltyRuns(matchId: String, toBattingTeam: Boolean, runs: Int) {
+        localRepository.applyPenaltyRuns(matchId, toBattingTeam, runs)
     }
 
     fun selectActiveMatch(matchId: String) {

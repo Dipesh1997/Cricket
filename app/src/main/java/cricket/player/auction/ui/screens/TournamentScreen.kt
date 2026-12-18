@@ -59,6 +59,23 @@ fun TournamentScreen(
     var showInviteCodeDialog by remember { mutableStateOf(false) }
     var editingTournament by remember { mutableStateOf<Tournament?>(null) }
     var deletingTournament by remember { mutableStateOf<Tournament?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    val pinnedTournamentIds by viewModel.pinnedTournamentIds.collectAsState()
+
+    val displayedTournaments = remember(tournaments, searchQuery, pinnedTournamentIds) {
+        val q = searchQuery.trim()
+        val filtered = if (q.isEmpty()) {
+            tournaments
+        } else {
+            tournaments.filter { t ->
+                t.name.contains(q, ignoreCase = true) ||
+                    t.adminCode.contains(q, ignoreCase = true) ||
+                    t.scorerInviteCode.contains(q, ignoreCase = true) ||
+                    t.spectatorInviteCode.contains(q, ignoreCase = true)
+            }
+        }
+        filtered.sortedByDescending { it.id in pinnedTournamentIds }
+    }
 
     val currentUser by viewModel.currentUser.collectAsState()
     val isSpectator = currentUser?.role == cricket.player.auction.model.UserRole.SPECTATOR
@@ -123,6 +140,7 @@ fun TournamentScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showCreateDialog = true },
@@ -143,17 +161,17 @@ fun TournamentScreen(
                     if (tournaments.isEmpty()) {
                         Modifier
                             .verticalScroll(emptyScrollState)
-                            .padding(16.dp)
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
                             .padding(bottom = 88.dp)
                     } else {
-                        Modifier.padding(16.dp)
+                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                     }
                 )
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -315,8 +333,33 @@ fun TournamentScreen(
                     }
                 }
 
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search tournament by name or code...", color = textSub, fontSize = 12.sp) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = themeAccent, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear", tint = textSub, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = themeAccent,
+                        unfocusedBorderColor = textSub.copy(alpha = 0.35f),
+                        focusedTextColor = textMain,
+                        unfocusedTextColor = textMain
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                )
+
                 Text(
-                    text = "SELECT TOURNAMENT WORKSPACE",
+                    text = "SELECT TOURNAMENT WORKSPACE (${displayedTournaments.size})",
                     color = textSub,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
@@ -325,8 +368,9 @@ fun TournamentScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(tournaments) { tourney ->
+                    items(displayedTournaments, key = { it.id }) { tourney ->
                         val isActive = tourney.id == activeTournamentId
+                        val isPinned = tourney.id in pinnedTournamentIds
 
                         Card(
                             colors = CardDefaults.cardColors(containerColor = cardBg),
@@ -371,6 +415,23 @@ fun TournamentScreen(
                                         if (isActive) {
                                             StatChip(text = "ACTIVE", backgroundColor = BidGreen.copy(alpha = 0.2f), textColor = if (isDarkTheme) BidGreen else LightPitchText)
                                             Spacer(modifier = Modifier.width(6.dp))
+                                        }
+
+                                        // Pin / Unpin to top
+                                        IconButton(onClick = {
+                                            viewModel.togglePinTournament(tourney.id)
+                                            Toast.makeText(
+                                                context,
+                                                if (!isPinned) "📌 Pinned '${tourney.name}' to top" else "Unpinned '${tourney.name}'",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }) {
+                                            Icon(
+                                                imageVector = Icons.Default.PushPin,
+                                                contentDescription = if (isPinned) "Unpin Tournament" else "Pin Tournament to Top",
+                                                tint = if (isPinned) IplGold else textSub.copy(alpha = 0.55f),
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                         }
 
                                         // Edit Button

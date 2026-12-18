@@ -59,7 +59,8 @@ data class MatchScorebugSnapshot(
     val thisOverBalls: List<ScorebugBall>,
     val bowlerName: String,
     val bowlerFigures: String,
-    val bowlerEcon: String
+    val bowlerEcon: String,
+    val matchTagLabel: String = "LEAGUE MATCH"
 )
 
 data class AuctionBroadcastSnapshot(
@@ -884,6 +885,18 @@ object LiveStreamSessionManager {
 
         canvas.drawText("ECON", 180f, 294f, figLabelPaint)
         canvas.drawText(s.bowlerEcon, 180f, 324f, figValPaint)
+
+        val tagBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(245, 158, 11)
+        }
+        val tagText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK
+            textSize = 15f
+            typeface = bold
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawRoundRect(RectF(420f, 280f, 860f, 324f), 10f, 10f, tagBg)
+        canvas.drawText(s.matchTagLabel.uppercase().take(24), 640f, 308f, tagText)
 
         val bowlerLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.rgb(250, 204, 21)

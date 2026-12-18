@@ -1479,6 +1479,7 @@ fun BroadcastScoreOverlayBar(
     thisOverBalls: List<BallRecord>,
     bowlingTeamShort: String = "BOWL",
     firstInningsSummary: String = "",
+    matchTagLabel: String = "LEAGUE MATCH",
     modifier: Modifier = Modifier
 ) {
     val sRuns = striker?.let { s -> currentInningsBalls.filter { it.strikerId == s.id }.sumOf { it.runsScored } } ?: 0
@@ -1680,6 +1681,17 @@ fun BroadcastScoreOverlayBar(
                         Text("ECON", color = Color(0xFF94A3B8), fontSize = 7.sp, fontWeight = FontWeight.Bold)
                         Text(bowlerEcon, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
                     }
+                }
+                Surface(color = IplGold, shape = RoundedCornerShape(6.dp)) {
+                    Text(
+                        text = matchTagLabel.uppercase(),
+                        color = Color.Black,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("BOWLER", color = IplGold, fontSize = 7.sp, fontWeight = FontWeight.Bold)
@@ -2610,7 +2622,8 @@ fun buildMatchScorebugSnapshot(
         thisOverBalls = ballChips,
         bowlerName = bowler?.name ?: "Bowler",
         bowlerFigures = "$bowlerRuns-$bowlerWkts",
-        bowlerEcon = bowlerEcon
+        bowlerEcon = bowlerEcon,
+        matchTagLabel = MatchTag.fromKey(match.matchTag).label
     )
 }
 
@@ -3142,6 +3155,7 @@ fun CameraLiveBroadcastOverlayDialog(
                 thisOverBalls = thisOverBalls,
                 bowlingTeamShort = bowlTeam?.shortCode ?: "BOWL",
                 firstInningsSummary = if (currentInnings == 2) "${match.teamARuns}/${match.teamAWickets}" else "",
+                matchTagLabel = MatchTag.fromKey(match.matchTag).label,
                 modifier = Modifier.fillMaxWidth()
             )
         },

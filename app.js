@@ -3384,13 +3384,20 @@ function drawMatchScorebugCanvas(ctx, canvas) {
   }
   ctx.textAlign = "left";
 
-  // Row 3: Bowler Figures, Econ & Name
+  // Row 3: Bowler Figures, Econ, Match Tag & Bowler Name
   ctx.fillStyle = "#94a3b8"; ctx.font = "bold 12px sans-serif";
   ctx.fillText("FIGURES", bx + 20, by + 208);
   ctx.fillText("ECON", bx + 150, by + 208);
   ctx.fillStyle = "#fff"; ctx.font = "bold 20px sans-serif";
   ctx.fillText(`${bwRuns}-${bwWkts}`, bx + 20, by + 232);
   ctx.fillText(bwEcon, bx + 150, by + 232);
+
+  const tagMap = { LEAGUE: "LEAGUE MATCH", QUALIFIER: "QUALIFIER", ELIMINATOR: "ELIMINATOR", SEMIFINAL: "SEMI-FINAL", FINAL: "FINAL" };
+  const tagLabel = tagMap[match.matchTag || "LEAGUE"] || (match.matchTag || "LEAGUE MATCH").toUpperCase();
+  ctx.fillStyle = "#f59e0b";
+  ctx.beginPath(); ctx.roundRect(bx + bw * 0.36, by + 202, bw * 0.28, 30, 7); ctx.fill();
+  ctx.fillStyle = "#000"; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(tagLabel, bx + bw * 0.50, by + 222);
 
   ctx.textAlign = "right";
   ctx.fillStyle = "#facc15"; ctx.font = "bold 12px sans-serif";

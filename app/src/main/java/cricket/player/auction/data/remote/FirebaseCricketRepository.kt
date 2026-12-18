@@ -478,7 +478,8 @@ class FirebaseCricketRepository(
                                 "resultSummary" to match.resultSummary,
                                 "isLastPlayerBattingAllowed" to match.isLastPlayerBattingAllowed,
                                 "tossWinnerTeamId" to (match.tossWinnerTeamId ?: ""),
-                                "electedTo" to (match.tossDecision ?: "BAT")
+                                "electedTo" to (match.tossDecision ?: "BAT"),
+                                "matchTag" to match.matchTag
                             )
                         }
                         tRef.child("matches").setValue(matchesMap)
@@ -755,6 +756,7 @@ class FirebaseCricketRepository(
         val teamBOvers = snap.child("teamBOversBatted").getValue(Double::class.java) ?: 0.0
         val winnerTeamId = snap.child("winnerTeamId").getValue(String::class.java)
         val resultSummary = snap.child("resultSummary").getValue(String::class.java) ?: ""
+        val matchTag = snap.child("matchTag").getValue(String::class.java) ?: "LEAGUE"
 
         return Match(
             id = id,
@@ -772,7 +774,8 @@ class FirebaseCricketRepository(
             teamBWickets = teamBWkts,
             teamBOversBatted = teamBOvers,
             winnerTeamId = if (winnerTeamId.isNullOrBlank()) null else winnerTeamId,
-            resultSummary = resultSummary
+            resultSummary = resultSummary,
+            matchTag = matchTag
         )
     }
 
