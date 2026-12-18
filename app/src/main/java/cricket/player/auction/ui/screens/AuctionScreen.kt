@@ -83,6 +83,7 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
 
     val isAuctionBroadcastActive by LiveStreamSessionManager.isAuctionBroadcastActive.collectAsState()
     val isAuctionRtmpStreaming by LiveStreamSessionManager.isRtmpStreaming.collectAsState()
+    val isMicMuted by LiveStreamSessionManager.isMicMuted.collectAsState()
     val isAuctionYouTubeLive by LiveStreamSessionManager.isYouTubeLive.collectAsState()
     val activeAuctionBroadcast by LiveStreamSessionManager.activeBroadcast.collectAsState()
 
@@ -347,6 +348,29 @@ fun AuctionScreen(viewModel: AuctionViewModel) {
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                onClick = {
+                                    LiveStreamSessionManager.toggleMicMuted(context)
+                                    val nowMuted = LiveStreamSessionManager.isMicMuted.value
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        if (nowMuted) "🔇 Mic Muted (DJ/Copyright Safe)" else "🎙️ Mic Unmuted",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                color = if (isMicMuted) UnsoldRed else BidGreen,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = if (isMicMuted) "🔇 Muted" else "🎙️ Mic",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                )
+                            }
                             Button(
                                 onClick = { showAuctionLiveStreamer = true },
                                 colors = ButtonDefaults.buttonColors(containerColor = NeonBlue, contentColor = Color.Black),

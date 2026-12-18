@@ -1803,6 +1803,7 @@ fun AuctionYouTubeLiveDialog(
     val isYouTubeLive by LiveStreamSessionManager.isYouTubeLive.collectAsState()
     val streamStatusText by LiveStreamSessionManager.streamStatusText.collectAsState()
     val errorMessage by LiveStreamSessionManager.errorMessage.collectAsState()
+    val isMicMuted by LiveStreamSessionManager.isMicMuted.collectAsState()
 
     var streamUrlInput by remember { mutableStateOf(initialStreamUrl) }
     var isCreatingBroadcast by remember { mutableStateOf(false) }
@@ -1878,6 +1879,30 @@ fun AuctionYouTubeLiveDialog(
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            onClick = {
+                                LiveStreamSessionManager.toggleMicMuted(context)
+                                val nowMuted = LiveStreamSessionManager.isMicMuted.value
+                                Toast.makeText(
+                                    context,
+                                    if (nowMuted) "🔇 Mic Muted (DJ/Copyright Safe)" else "🎙️ Mic Unmuted",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            color = if (isMicMuted) UnsoldRed.copy(alpha = 0.25f) else BidGreen.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, if (isMicMuted) UnsoldRed else BidGreen)
+                        ) {
+                            Text(
+                                text = if (isMicMuted) "🔇 Muted" else "🎙️ Mic ON",
+                                color = if (isMicMuted) Color(0xFFFCA5A5) else Color(0xFF86EFAC),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                             )
                         }
                         IconButton(onClick = onDismiss) {
@@ -2550,7 +2575,10 @@ fun buildMatchScorebugSnapshot(
     currentInningsBalls: List<BallRecord>,
     striker: Player?,
     nonStriker: Player?,
-    bowler: Player?
+    bowler: Player?,
+    allMatchBalls: List<BallRecord> = currentInningsBalls,
+    allPlayers: List<Player> = emptyList(),
+    tournamentBalls: List<BallRecord> = emptyList()
 ): cricket.player.auction.data.remote.MatchScorebugSnapshot {
     val teamA = teams.find { it.id == match.teamAId }
     val teamB = teams.find { it.id == match.teamBId }
@@ -2567,6 +2595,54 @@ fun buildMatchScorebugSnapshot(
     val need = (target - match.teamBRuns).coerceAtLeast(0)
     val ballsRem = (match.totalOvers * 6 - activeLegal).coerceAtLeast(0)
     val crr = if (activeLegal > 0) String.format(java.util.Locale.US, "%.2f", activeRuns * 6.0 / activeLegal) else "0.00"
+    val rrr = if (currentInnings == 2 && ballsRem > 0) {
+        String.format(java.util.Locale.US, "%.2f", need * 6.0 / ballsRem)
+    } else "0.00"
+
+    val lastBall = currentInningsBalls.lastOrNull()
+    val lastBallEvent = when {
+        lastBall == null -> ""
+        lastBall.isWicket -> "WICKET"
+        lastBall.runsScored == 6 -> "SIX"
+        lastBall.runsScored == 4 -> "FOUR"
+        else -> ""
+    }
+    val lastBallBatsmanName = lastBall?.strikerId?.let { sid ->
+        allPlayers.find { it.id == sid }?.name
+    } ?: striker?.name.orEmpty()
+
+    val statsSourceBalls = if (allMatchBalls.any { it.runsScored > 0 || it.isWicket }) {
+        allMatchBalls
+    } else {
+        tournamentBalls
+    }
+    val topBatterStat = statsSourceBalls
+        .groupBy { it.strikerId }
+        .mapNotNull { (pid, balls) ->
+            val p = allPlayers.find { it.id == pid } ?: return@mapNotNull null
+            val runs = balls.sumOf { it.runsScored }
+            val faced = balls.count { it.extraType != ExtraType.WIDE }
+            Triple(p.name, runs, faced)
+        }
+        .maxByOrNull { it.second }
+        ?.let { "${it.first.uppercase()} • ${it.second} (${it.third}B)" }
+        .orEmpty()
+
+    val topBowlerStat = statsSourceBalls
+        .groupBy { it.bowlerId }
+        .mapNotNull { (pid, balls) ->
+            val p = allPlayers.find { it.id == pid } ?: return@mapNotNull null
+            val wkts = balls.count { it.isWicket }
+            val runsConceded = balls.sumOf { it.runsScored }
+            val legal = balls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
+            val ov = "${legal / 6}.${legal % 6}"
+            Triple(p.name, wkts, "$wkts-$runsConceded ($ov)")
+        }
+        .sortedWith(compareByDescending<Triple<String, Int, String>> { it.second })
+        .firstOrNull()
+        ?.takeIf { it.second > 0 }
+        ?.let { "${it.first.uppercase()} • ${it.third}" }
+        .orEmpty()
 
     val sRuns = striker?.let { s -> currentInningsBalls.filter { it.strikerId == s.id }.sumOf { it.runsScored } } ?: 0
     val sBalls = striker?.let { s -> currentInningsBalls.filter { it.strikerId == s.id && it.extraType != ExtraType.WIDE }.size } ?: 0
@@ -2623,7 +2699,14 @@ fun buildMatchScorebugSnapshot(
         bowlerName = bowler?.name ?: "Bowler",
         bowlerFigures = "$bowlerRuns-$bowlerWkts",
         bowlerEcon = bowlerEcon,
-        matchTagLabel = MatchTag.fromKey(match.matchTag).label
+        matchTagLabel = MatchTag.fromKey(match.matchTag).label,
+        matchId = match.id,
+        totalBallCount = currentInningsBalls.size,
+        lastBallEvent = lastBallEvent,
+        lastBallBatsmanName = lastBallBatsmanName,
+        rrr = rrr,
+        topBatterStat = topBatterStat,
+        topBowlerStat = topBowlerStat
     )
 }
 
@@ -2694,6 +2777,7 @@ fun PrismYouTubeLiveStreamerDialog(
     val isYouTubeLive by LiveStreamSessionManager.isYouTubeLive.collectAsState()
     val streamStatusText by LiveStreamSessionManager.streamStatusText.collectAsState()
     val errorMessage by LiveStreamSessionManager.errorMessage.collectAsState()
+    val isMicMuted by LiveStreamSessionManager.isMicMuted.collectAsState()
 
     var streamUrlInput by remember(initialStreamUrl) {
         mutableStateOf(
@@ -2808,6 +2892,30 @@ fun PrismYouTubeLiveStreamerDialog(
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            onClick = {
+                                LiveStreamSessionManager.toggleMicMuted(context)
+                                val nowMuted = LiveStreamSessionManager.isMicMuted.value
+                                Toast.makeText(
+                                    context,
+                                    if (nowMuted) "🔇 Mic Muted (DJ/Copyright Safe)" else "🎙️ Mic Unmuted",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            color = if (isMicMuted) UnsoldRed.copy(alpha = 0.25f) else BidGreen.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, if (isMicMuted) UnsoldRed else BidGreen)
+                        ) {
+                            Text(
+                                text = if (isMicMuted) "🔇 Muted" else "🎙️ Mic",
+                                color = if (isMicMuted) Color(0xFFFCA5A5) else Color(0xFF86EFAC),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                         TextButton(
                             onClick = { showOverlayOnCamera = !showOverlayOnCamera },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)

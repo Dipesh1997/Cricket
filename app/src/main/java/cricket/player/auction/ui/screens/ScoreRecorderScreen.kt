@@ -307,6 +307,7 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
     }
 
     val isRtmpStreaming by LiveStreamSessionManager.isRtmpStreaming.collectAsState()
+    val isMicMuted by LiveStreamSessionManager.isMicMuted.collectAsState()
 
     LaunchedEffect(activeMatch, currentInningsBalls, striker, nonStriker, bowler, isRtmpStreaming) {
         val m = activeMatch
@@ -318,7 +319,10 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                     currentInningsBalls = currentInningsBalls,
                     striker = striker,
                     nonStriker = nonStriker,
-                    bowler = bowler
+                    bowler = bowler,
+                    allMatchBalls = matchBalls,
+                    allPlayers = players,
+                    tournamentBalls = ballRecords
                 )
             )
             LiveStreamSessionManager.updateOverlay(
@@ -1055,6 +1059,32 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                             ) {
                                 Text(
                                     text = "↩ Stream Studio",
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+
+                        if (isRtmpStreaming) {
+                            Surface(
+                                onClick = {
+                                    LiveStreamSessionManager.toggleMicMuted(context)
+                                    val nowMuted = LiveStreamSessionManager.isMicMuted.value
+                                    Toast.makeText(
+                                        context,
+                                        if (nowMuted) "🔇 Mic Muted (DJ/Copyright Safe)" else "🎙️ Mic Unmuted",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                color = if (isMicMuted) UnsoldRed else BidGreen,
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = if (isMicMuted) "🔇 Muted" else "🎙️ Mic ON",
                                     color = Color.White,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,

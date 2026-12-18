@@ -18,10 +18,16 @@ import com.pedro.encoder.utils.gl.TranslateTo
 import com.pedro.library.generic.GenericStream
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 data class AuctionSoldSummary(
     val playerName: String,
@@ -60,7 +66,26 @@ data class MatchScorebugSnapshot(
     val bowlerName: String,
     val bowlerFigures: String,
     val bowlerEcon: String,
-    val matchTagLabel: String = "LEAGUE MATCH"
+    val matchTagLabel: String = "LEAGUE MATCH",
+    val matchId: String = "",
+    val totalBallCount: Int = 0,
+    val lastBallEvent: String = "",
+    val lastBallBatsmanName: String = "",
+    val rrr: String = "0.00",
+    val topBatterStat: String = "",
+    val topBowlerStat: String = ""
+)
+
+enum class BroadcastAnimKind {
+    FOUR, SIX, WICKET, FIFTY, HUNDRED, TARGET_CHASE
+}
+
+data class BroadcastAnimState(
+    val kind: BroadcastAnimKind,
+    val title: String,
+    val subtitle: String,
+    val startTimeMs: Long,
+    val durationMs: Long = 3800L
 )
 
 data class AuctionBroadcastSnapshot(
@@ -83,15 +108,26 @@ data class AuctionBroadcastSnapshot(
 
 object LiveStreamSessionManager {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private var rtmpCamera: RtmpCamera2? = null
     private var auctionStream: GenericStream? = null
     private var auctionGraphicFilter: ImageObjectFilterRender? = null
     private var monitorJob: Job? = null
+    private var animJob: Job? = null
+    private var carouselJob: Job? = null
     private var overlayFilter: ImageObjectFilterRender? = null
     private var lastOverlayLines: List<String> = emptyList()
     private var lastMatchScorebug: MatchScorebugSnapshot? = null
     private var showOverlay: Boolean = true
+    private var activeAnim: BroadcastAnimState? = null
+    private var statsCarouselIndex: Int = 0
+
+    private var prevMatchId: String = ""
+    private var prevBallCount: Int = -1
+    private var prevInnings: Int = 1
+    private val celebratedMilestones = mutableSetOf<String>()
+    private val celebratedTargets = mutableSetOf<String>()
 
     private val _isAuctionBroadcastActive = MutableStateFlow(false)
     val isAuctionBroadcastActive: StateFlow<Boolean> = _isAuctionBroadcastActive.asStateFlow()
@@ -113,6 +149,9 @@ object LiveStreamSessionManager {
 
     private val _useFrontCamera = MutableStateFlow(false)
     val useFrontCamera: StateFlow<Boolean> = _useFrontCamera.asStateFlow()
+
+    private val _isMicMuted = MutableStateFlow(false)
+    val isMicMuted: StateFlow<Boolean> = _isMicMuted.asStateFlow()
 
     private val connectChecker = object : ConnectChecker {
         override fun onConnectionStarted(url: String) {
@@ -269,11 +308,15 @@ object LiveStreamSessionManager {
                 }
                 val base = res.ingestionAddress.trimEnd('/')
                 cam.startStream("$base/${res.streamKey}")
+                if (_isMicMuted.value) {
+                    runCatching { cam.disableAudio() }
+                }
             }
             _activeBroadcast.value = res
             _isRtmpStreaming.value = true
             _streamStatusText.value = "Connecting RTMP to YouTube..."
             applyOverlayToCamera(cam)
+            ensureCarouselTickerRunning()
             true
         } catch (e: Exception) {
             _errorMessage.value = "RTMP start error: ${e.localizedMessage}"
@@ -286,9 +329,36 @@ object LiveStreamSessionManager {
         runCatching { rtmpCamera?.switchCamera() }
     }
 
+    fun setMicMuted(context: Context, muted: Boolean) {
+        _isMicMuted.value = muted
+        rtmpCamera?.let { cam ->
+            runCatching {
+                if (muted) cam.disableAudio() else cam.enableAudio()
+            }
+        }
+        auctionStream?.let { stream ->
+            val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.RECORD_AUDIO
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            runCatching {
+                stream.changeAudioSource(if (muted || !hasMic) NoAudioSource() else MicrophoneSource())
+            }
+        }
+    }
+
+    fun toggleMicMuted(context: Context) {
+        setMicMuted(context, !_isMicMuted.value)
+    }
+
     fun stopStreamAndRelease(stopPreviewIfIdle: Boolean = false) {
         monitorJob?.cancel()
         monitorJob = null
+        animJob?.cancel()
+        animJob = null
+        carouselJob?.cancel()
+        carouselJob = null
+        activeAnim = null
         val cam = rtmpCamera
         if (cam != null) {
             runCatching {
@@ -342,7 +412,7 @@ object LiveStreamSessionManager {
                 eraseColor(android.graphics.Color.rgb(9, 16, 34))
             }
             val bmpSource = BitmapSource(bgBmp)
-            val audioSource = if (hasAudioPermission) MicrophoneSource() else NoAudioSource()
+            val audioSource = if (hasAudioPermission && !_isMicMuted.value) MicrophoneSource() else NoAudioSource()
             val stream = GenericStream(context.applicationContext, connectChecker, bmpSource, audioSource)
 
             val videoOk = stream.prepareVideo(1280, 720, 2500 * 1000) ||
@@ -657,8 +727,118 @@ object LiveStreamSessionManager {
     fun updateMatchScorebug(snapshot: MatchScorebugSnapshot, visible: Boolean = showOverlay) {
         lastMatchScorebug = snapshot
         showOverlay = visible
+
+        if (snapshot.matchId.isNotBlank()) {
+            if (snapshot.matchId != prevMatchId) {
+                prevMatchId = snapshot.matchId
+                prevBallCount = snapshot.totalBallCount
+                prevInnings = snapshot.currentInnings
+            } else {
+                // 2nd Innings Target + RRR Pop-up when chase begins
+                if (snapshot.currentInnings == 2 &&
+                    (prevInnings == 1 || (snapshot.runs == 0 && snapshot.wickets == 0 && snapshot.oversStr == "0.0")) &&
+                    celebratedTargets.add("${snapshot.matchId}:${snapshot.targetRuns}")
+                ) {
+                    triggerBroadcastAnimation(
+                        kind = BroadcastAnimKind.TARGET_CHASE,
+                        title = "🎯 TARGET ${snapshot.targetRuns} RUNS",
+                        subtitle = "${snapshot.battingTeamShort} NEED ${snapshot.targetRuns} IN ${snapshot.totalOvers} OV  •  RRR ${snapshot.rrr}"
+                    )
+                } else if (snapshot.strikerRuns >= 100 &&
+                    celebratedMilestones.add("${snapshot.matchId}:${snapshot.strikerName}:100")
+                ) {
+                    triggerBroadcastAnimation(
+                        kind = BroadcastAnimKind.HUNDRED,
+                        title = "💯  100 CENTURY!",
+                        subtitle = "${snapshot.strikerName.uppercase()}  •  ${snapshot.strikerRuns}* (${snapshot.strikerBalls}B)"
+                    )
+                } else if (snapshot.nonStrikerRuns >= 100 &&
+                    celebratedMilestones.add("${snapshot.matchId}:${snapshot.nonStrikerName}:100")
+                ) {
+                    triggerBroadcastAnimation(
+                        kind = BroadcastAnimKind.HUNDRED,
+                        title = "💯  100 CENTURY!",
+                        subtitle = "${snapshot.nonStrikerName.uppercase()}  •  ${snapshot.nonStrikerRuns}* (${snapshot.nonStrikerBalls}B)"
+                    )
+                } else if (snapshot.strikerRuns in 50..99 &&
+                    celebratedMilestones.add("${snapshot.matchId}:${snapshot.strikerName}:50")
+                ) {
+                    triggerBroadcastAnimation(
+                        kind = BroadcastAnimKind.FIFTY,
+                        title = "🌟  50 HALF-CENTURY!",
+                        subtitle = "${snapshot.strikerName.uppercase()}  •  ${snapshot.strikerRuns}* (${snapshot.strikerBalls}B)"
+                    )
+                } else if (snapshot.nonStrikerRuns in 50..99 &&
+                    celebratedMilestones.add("${snapshot.matchId}:${snapshot.nonStrikerName}:50")
+                ) {
+                    triggerBroadcastAnimation(
+                        kind = BroadcastAnimKind.FIFTY,
+                        title = "🌟  50 HALF-CENTURY!",
+                        subtitle = "${snapshot.nonStrikerName.uppercase()}  •  ${snapshot.nonStrikerRuns}* (${snapshot.nonStrikerBalls}B)"
+                    )
+                } else if (snapshot.totalBallCount > prevBallCount) {
+                    val batsName = snapshot.lastBallBatsmanName.ifBlank { snapshot.strikerName }.uppercase()
+                    when (snapshot.lastBallEvent) {
+                        "WICKET" -> triggerBroadcastAnimation(
+                            kind = BroadcastAnimKind.WICKET,
+                            title = "☝️  WICKET!  OUT!",
+                            subtitle = "${snapshot.bowlerName.uppercase()} STRIKES  •  ${snapshot.battingTeamShort} ${snapshot.runs}/${snapshot.wickets}"
+                        )
+                        "SIX" -> triggerBroadcastAnimation(
+                            kind = BroadcastAnimKind.SIX,
+                            title = "6️⃣  MAXIMUM SIX!",
+                            subtitle = "$batsName  •  OUT OF THE PARK!"
+                        )
+                        "FOUR" -> triggerBroadcastAnimation(
+                            kind = BroadcastAnimKind.FOUR,
+                            title = "4️⃣  CRACKING FOUR!",
+                            subtitle = "$batsName  •  BOUNDARY!"
+                        )
+                    }
+                }
+                prevBallCount = snapshot.totalBallCount
+                prevInnings = snapshot.currentInnings
+            }
+        }
+
         val cam = rtmpCamera ?: return
         applyOverlayToCamera(cam)
+        ensureCarouselTickerRunning()
+    }
+
+    private fun triggerBroadcastAnimation(kind: BroadcastAnimKind, title: String, subtitle: String) {
+        val start = System.currentTimeMillis()
+        val duration = if (kind == BroadcastAnimKind.TARGET_CHASE) 4500L else 3600L
+        activeAnim = BroadcastAnimState(kind, title, subtitle, start, duration)
+        animJob?.cancel()
+        animJob = managerScope.launch {
+            while (isActive) {
+                val elapsed = System.currentTimeMillis() - start
+                if (elapsed >= duration) break
+                rtmpCamera?.let { cam ->
+                    if (showOverlay) applyOverlayToCamera(cam)
+                }
+                delay(55L)
+            }
+            activeAnim = null
+            rtmpCamera?.let { cam ->
+                if (showOverlay) applyOverlayToCamera(cam)
+            }
+        }
+    }
+
+    private fun ensureCarouselTickerRunning() {
+        if (carouselJob?.isActive == true) return
+        carouselJob = managerScope.launch {
+            while (isActive) {
+                delay(5000L)
+                if (!_isRtmpStreaming.value) break
+                statsCarouselIndex = (statsCarouselIndex + 1) % 3
+                if (activeAnim == null && showOverlay) {
+                    rtmpCamera?.let { cam -> applyOverlayToCamera(cam) }
+                }
+            }
+        }
     }
 
     private fun applyOverlayToCamera(cam: RtmpCamera2) {
@@ -669,8 +849,8 @@ object LiveStreamSessionManager {
             }
             val matchBug = lastMatchScorebug
             if (showOverlay && matchBug != null) {
-                filter.setImage(buildMatchScorebugBitmap(matchBug))
-                filter.setScale(98f, 30f)
+                filter.setImage(buildMatchScorebugBitmap(matchBug, activeAnim, statsCarouselIndex))
+                filter.setScale(98f, 44f)
                 filter.setPosition(TranslateTo.BOTTOM)
             } else {
                 val bmp = if (showOverlay && lastOverlayLines.isNotEmpty()) {
@@ -685,13 +865,131 @@ object LiveStreamSessionManager {
         }
     }
 
-    private fun buildMatchScorebugBitmap(s: MatchScorebugSnapshot): Bitmap {
+    private fun buildMatchScorebugBitmap(
+        s: MatchScorebugSnapshot,
+        anim: BroadcastAnimState? = null,
+        carouselIdx: Int = 0
+    ): Bitmap {
         val w = 1280
-        val h = 340
+        val h = 500
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         val boldItalic = Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
+
+        // ---------------- ANIMATED POP-UP BANNER (4, 6, WICKET, 50, 100, 2ND INNINGS TARGET) ----------------
+        if (anim != null) {
+            val elapsed = (System.currentTimeMillis() - anim.startTimeMs).coerceAtLeast(0L)
+            val progress = (elapsed.toFloat() / anim.durationMs.toFloat()).coerceIn(0f, 1f)
+            val alphaFactor = when {
+                progress < 0.14f -> (progress / 0.14f)
+                progress > 0.84f -> ((1f - progress) / 0.16f)
+                else -> 1f
+            }.coerceIn(0f, 1f)
+            val slideY = when {
+                progress < 0.14f -> (1f - progress / 0.14f) * 32f
+                progress > 0.84f -> ((progress - 0.84f) / 0.16f) * 24f
+                else -> 0f
+            }
+            val pulse = 0.5f + 0.5f * kotlin.math.sin(elapsed / 120.0).toFloat()
+
+            val (bgRgb, accentRgb) = when (anim.kind) {
+                BroadcastAnimKind.FOUR -> Triple(15, 36, 92) to Triple(56, 189, 248)
+                BroadcastAnimKind.SIX -> Triple(76, 29, 8) to Triple(250, 204, 21)
+                BroadcastAnimKind.WICKET -> Triple(88, 12, 24) to Triple(248, 113, 113)
+                BroadcastAnimKind.FIFTY -> Triple(14, 58, 42) to Triple(74, 222, 128)
+                BroadcastAnimKind.HUNDRED -> Triple(68, 44, 6) to Triple(253, 224, 71)
+                BroadcastAnimKind.TARGET_CHASE -> Triple(15, 48, 66) to Triple(45, 212, 191)
+            }
+            val bannerAlpha = (alphaFactor * 245).toInt().coerceIn(0, 255)
+            val bannerRect = RectF(100f, 10f + slideY, w - 100f, 112f + slideY)
+            val bannerBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(bannerAlpha, bgRgb.first, bgRgb.second, bgRgb.third)
+            }
+            val borderAlpha = (alphaFactor * (180 + (75 * pulse).toInt())).toInt().coerceIn(0, 255)
+            val bannerBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(borderAlpha, accentRgb.first, accentRgb.second, accentRgb.third)
+                style = Paint.Style.STROKE
+                strokeWidth = 4f + 2f * pulse
+            }
+            canvas.drawRoundRect(bannerRect, 20f, 20f, bannerBg)
+            canvas.drawRoundRect(bannerRect, 20f, 20f, bannerBorder)
+
+            val animTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb((alphaFactor * 255).toInt(), accentRgb.first, accentRgb.second, accentRgb.third)
+                textSize = 38f
+                typeface = bold
+                textAlign = Paint.Align.CENTER
+            }
+            val animSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb((alphaFactor * 255).toInt(), 255, 255, 255)
+                textSize = 22f
+                typeface = bold
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(anim.title, w / 2f, 56f + slideY, animTitlePaint)
+            canvas.drawText(anim.subtitle, w / 2f, 92f + slideY, animSubPaint)
+        }
+
+        // ---------------- 5-SECOND KEY STATS CAROUSEL STRIP ----------------
+        val tickerRect = RectF(24f, 122f, w - 24f, 156f)
+        val tickerBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(235, 12, 22, 46)
+        }
+        val tickerBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(245, 158, 11)
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+        }
+        canvas.drawRoundRect(tickerRect, 10f, 10f, tickerBg)
+        canvas.drawRoundRect(tickerRect, 10f, 10f, tickerBorder)
+
+        val (badgeTxt, badgeCol, statTxt) = when (carouselIdx % 3) {
+            0 -> Triple(
+                "🏏 TOP BATTER",
+                android.graphics.Color.rgb(37, 99, 235),
+                "HIGHEST RUNS: ${s.topBatterStat.ifBlank { "${s.strikerName.uppercase()} • ${s.strikerRuns} (${s.strikerBalls}B)" }}"
+            )
+            1 -> Triple(
+                "🎯 TOP BOWLER",
+                android.graphics.Color.rgb(190, 18, 60),
+                "HIGHEST WICKETS: ${s.topBowlerStat.ifBlank { "${s.bowlerName.uppercase()} • ${s.bowlerFigures}" }}"
+            )
+            else -> if (s.currentInnings == 2) {
+                Triple(
+                    "🔥 CHASE",
+                    android.graphics.Color.rgb(217, 119, 6),
+                    "TARGET ${s.targetRuns}  •  NEED ${s.needRuns} IN ${s.ballsRemaining}B  •  RRR ${s.rrr}  •  CRR ${s.crr}"
+                )
+            } else {
+                Triple(
+                    "📊 LIVE STATS",
+                    android.graphics.Color.rgb(22, 163, 74),
+                    "${s.matchTagLabel.uppercase()}  •  ${s.battingTeamShort} ${s.runs}/${s.wickets} (${s.oversStr}/${s.totalOvers})  •  CRR ${s.crr}"
+                )
+            }
+        }
+        val tickerBadgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badgeCol }
+        canvas.drawRoundRect(RectF(30f, 126f, 210f, 152f), 7f, 7f, tickerBadgePaint)
+        val tickerBadgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 15f
+            typeface = bold
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(badgeTxt, 120f, 144f, tickerBadgeTextPaint)
+
+        val tickerStatPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(250, 204, 21)
+            textSize = 17f
+            typeface = bold
+        }
+        canvas.drawText(statTxt.take(86), 226f, 145f, tickerStatPaint)
+
+        // ---------------- SCOREBUG (TRANSLATED DOWN BY 160px) ----------------
+        canvas.save()
+        canvas.translate(0f, 160f)
+        val scorebugH = 340
 
         // Outer broadcast container (dark maroon/charcoal)
         val outerBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -702,8 +1000,8 @@ object LiveStreamSessionManager {
             style = Paint.Style.STROKE
             strokeWidth = 3f
         }
-        canvas.drawRoundRect(RectF(6f, 6f, w - 6f, h - 6f), 16f, 16f, outerBg)
-        canvas.drawRoundRect(RectF(6f, 6f, w - 6f, h - 6f), 16f, 16f, outerBorder)
+        canvas.drawRoundRect(RectF(6f, 6f, w - 6f, scorebugH - 6f), 16f, 16f, outerBg)
+        canvas.drawRoundRect(RectF(6f, 6f, w - 6f, scorebugH - 6f), 16f, 16f, outerBorder)
 
         // ---------------- ROW 1: BATSMEN (LEFT) + SCORE/TARGET (RIGHT) ----------------
         val row1Divider = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -913,6 +1211,7 @@ object LiveStreamSessionManager {
         canvas.drawText("BOWLER", 1252f, 294f, bowlerLabelPaint)
         canvas.drawText(s.bowlerName.uppercase().take(22), 1252f, 326f, bowlerNamePaint)
 
+        canvas.restore()
         return bmp
     }
 
