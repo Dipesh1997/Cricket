@@ -400,7 +400,9 @@ class AuctionViewModel(application: Application) : AndroidViewModel(application)
         basePrice: Double,
         driveImageUrl: String,
         stats: String,
-        setName: String
+        setName: String,
+        directTeamId: String? = null,
+        directPrice: Double = basePrice
     ) {
         val currentTourneyId = activeTournamentId.value
         val newPlayer = Player(
@@ -417,6 +419,13 @@ class AuctionViewModel(application: Application) : AndroidViewModel(application)
             setName = setName
         )
         localRepository.addPlayer(newPlayer)
+        if (!directTeamId.isNullOrBlank()) {
+            localRepository.assignPlayerDirectlyToTeam(newPlayer.id, directTeamId, directPrice)
+        }
+    }
+
+    fun assignPlayerDirectlyToTeam(playerId: String, teamId: String, price: Double = 0.0): Boolean {
+        return localRepository.assignPlayerDirectlyToTeam(playerId, teamId, price)
     }
 
     fun updatePlayerPhoto(playerId: String, photoUrl: String) {

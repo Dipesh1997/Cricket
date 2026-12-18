@@ -1283,6 +1283,44 @@ class LocalCricketRepository(context: Context) {
         return sellPlayer(playerId, winnerTeamId, player.basePrice)
     }
 
+    /**
+     * Admin direct assignment from Players list without going through the auction stage.
+     * Refunds any previous team's spent purse if the player is reassigned.
+     */
+    fun assignPlayerDirectlyToTeam(playerId: String, teamId: String, price: Double = 0.0): Boolean {
+        val player = _players.value.find { it.id == playerId } ?: return false
+        val targetTeam = _teams.value.find { it.id == teamId } ?: return false
+        val cleanPrice = price.coerceAtLeast(0.0)
+        if (targetTeam.remainingPurse < cleanPrice && player.soldToTeamId != teamId) {
+            return false
+        }
+
+        val prevTeamId = if (player.status == PlayerStatus.SOLD) player.soldToTeamId else null
+        val prevPrice = if (player.status == PlayerStatus.SOLD) (player.soldPrice ?: player.currentBid) else 0.0
+
+        _teams.value = _teams.value.map { t ->
+            when (t.id) {
+                prevTeamId -> t.copy(spentPurse = (t.spentPurse - prevPrice).coerceAtLeast(0.0))
+                teamId -> t.copy(spentPurse = t.spentPurse + cleanPrice)
+                else -> t
+            }
+        }
+
+        _players.value = _players.value.map { p ->
+            if (p.id == playerId) {
+                p.copy(
+                    status = PlayerStatus.SOLD,
+                    soldToTeamId = teamId,
+                    soldPrice = cleanPrice,
+                    currentBid = cleanPrice,
+                    highestBidderTeamId = teamId
+                )
+            } else p
+        }
+        persistAsync()
+        return true
+    }
+
     fun editPlayerSoldPrice(playerId: String, newSoldPrice: Double): Boolean {
         val player = _players.value.find { it.id == playerId } ?: return false
         val winnerTeamId = player.soldToTeamId ?: player.highestBidderTeamId ?: return false

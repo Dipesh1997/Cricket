@@ -74,6 +74,7 @@ fun PlayersScreen(viewModel: AuctionViewModel) {
     var editingPlayer by remember { mutableStateOf<Player?>(null) }
     var deletingPlayer by remember { mutableStateOf<Player?>(null) }
     var editingPhotoPlayer by remember { mutableStateOf<Player?>(null) }
+    var assigningPlayerToTeam by remember { mutableStateOf<Player?>(null) }
     var showFixedSetSelectorModal by remember { mutableStateOf(false) }
 
     val filteredPlayers = players.filter { player ->
@@ -475,40 +476,58 @@ fun PlayersScreen(viewModel: AuctionViewModel) {
                                     )
                                 }
 
-                                if (isAdmin && player.status == PlayerStatus.UP_NEXT) {
+                                if (isAdmin) {
                                     Spacer(modifier = Modifier.weight(1f))
                                     Surface(
-                                        onClick = {
-                                            val newFixed = !player.isFixedSet
-                                            viewModel.togglePlayerFixedSet(player.id, newFixed)
-                                            val tourneyTeams = teams.filter { it.tournamentId == activeTournament?.id }
-                                            val currentFixed = players.count {
-                                                it.tournamentId == activeTournament?.id && it.status == PlayerStatus.UP_NEXT && (if (it.id == player.id) newFixed else it.isFixedSet)
-                                            }
-                                            val tCount = tourneyTeams.size
-                                            if (tCount > 0) {
-                                                if (currentFixed >= tCount && currentFixed % tCount == 0) {
-                                                    Toast.makeText(context, "⭐ Fixed Set complete: $currentFixed players (${currentFixed / tCount} round for $tCount teams)!", Toast.LENGTH_SHORT).show()
-                                                } else {
-                                                    val target = if (currentFixed < tCount) tCount else ((currentFixed / tCount) + 1) * tCount
-                                                    val needed = target - currentFixed
-                                                    Toast.makeText(context, "⭐ Fixed Set: $currentFixed players. Add $needed more for $tCount teams multiple ($target)!", Toast.LENGTH_SHORT).show()
-                                                }
-                                            }
-                                        },
-                                        color = if (player.isFixedSet) themeAccent else surfaceBg,
+                                        onClick = { assigningPlayerToTeam = player },
+                                        color = BidGreen.copy(alpha = 0.16f),
                                         shape = RoundedCornerShape(8.dp),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, themeAccent.copy(alpha = 0.6f))
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, BidGreen.copy(alpha = 0.7f))
                                     ) {
                                         Text(
-                                            text = if (player.isFixedSet) "⭐ Fixed Set" else "+ Fix Set",
-                                            color = if (player.isFixedSet) Color.Black else textMain,
+                                            text = if (player.status == PlayerStatus.SOLD) "⇄ Team" else "+ Team",
+                                            color = if (isDarkTheme) BidGreen else Color(0xFF15803D),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             softWrap = false,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                                         )
+                                    }
+                                    if (player.status == PlayerStatus.UP_NEXT) {
+                                        Surface(
+                                            onClick = {
+                                                val newFixed = !player.isFixedSet
+                                                viewModel.togglePlayerFixedSet(player.id, newFixed)
+                                                val tourneyTeams = teams.filter { it.tournamentId == activeTournament?.id }
+                                                val currentFixed = players.count {
+                                                    it.tournamentId == activeTournament?.id && it.status == PlayerStatus.UP_NEXT && (if (it.id == player.id) newFixed else it.isFixedSet)
+                                                }
+                                                val tCount = tourneyTeams.size
+                                                if (tCount > 0) {
+                                                    if (currentFixed >= tCount && currentFixed % tCount == 0) {
+                                                        Toast.makeText(context, "⭐ Fixed Set complete: $currentFixed players (${currentFixed / tCount} round for $tCount teams)!", Toast.LENGTH_SHORT).show()
+                                                    } else {
+                                                        val target = if (currentFixed < tCount) tCount else ((currentFixed / tCount) + 1) * tCount
+                                                        val needed = target - currentFixed
+                                                        Toast.makeText(context, "⭐ Fixed Set: $currentFixed players. Add $needed more for $tCount teams multiple ($target)!", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            },
+                                            color = if (player.isFixedSet) themeAccent else surfaceBg,
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, themeAccent.copy(alpha = 0.6f))
+                                        ) {
+                                            Text(
+                                                text = if (player.isFixedSet) "⭐ Fixed Set" else "+ Fix Set",
+                                                color = if (player.isFixedSet) Color.Black else textMain,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -556,6 +575,8 @@ fun PlayersScreen(viewModel: AuctionViewModel) {
         var driveUrl by remember { mutableStateOf("") }
         var stats by remember { mutableStateOf("") }
         var setName by remember { mutableStateOf("Set 1") }
+        var directTeamId by remember { mutableStateOf<String?>(null) }
+        var teamDropdownExpanded by remember { mutableStateOf(false) }
 
         var roleDropdownExpanded by remember { mutableStateOf(false) }
 
@@ -661,6 +682,52 @@ fun PlayersScreen(viewModel: AuctionViewModel) {
                         label = { Text("Career Stats / Details") },
                         singleLine = true
                     )
+
+                    if (isAdmin && teams.isNotEmpty()) {
+                        val selectedDirectTeam = teams.find { it.id == directTeamId }
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = selectedDirectTeam?.let { "${it.shortCode} • ${it.name}" } ?: "Auction Pool (Unassigned)",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Direct Team Assignment (Optional)") },
+                                trailingIcon = {
+                                    IconButton(onClick = { teamDropdownExpanded = !teamDropdownExpanded }) {
+                                        Icon(
+                                            imageVector = if (teamDropdownExpanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
+                                            contentDescription = "Select Team",
+                                            tint = themeAccent
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { teamDropdownExpanded = true }
+                            )
+                            DropdownMenu(
+                                expanded = teamDropdownExpanded,
+                                onDismissRequest = { teamDropdownExpanded = false },
+                                modifier = Modifier.background(cardBg)
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Auction Pool (Unassigned)", color = textMain) },
+                                    onClick = {
+                                        directTeamId = null
+                                        teamDropdownExpanded = false
+                                    }
+                                )
+                                teams.forEach { t ->
+                                    DropdownMenuItem(
+                                        text = { Text("${t.shortCode} • ${t.name}", color = textMain, fontWeight = FontWeight.Bold) },
+                                        onClick = {
+                                            directTeamId = t.id
+                                            teamDropdownExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -675,7 +742,9 @@ fun PlayersScreen(viewModel: AuctionViewModel) {
                             basePrice = baseP,
                             driveImageUrl = driveUrl,
                             stats = stats,
-                            setName = setName
+                            setName = setName,
+                            directTeamId = directTeamId,
+                            directPrice = baseP
                         )
                         showAddPlayerDialog = false
                     },
@@ -939,6 +1008,99 @@ fun PlayersScreen(viewModel: AuctionViewModel) {
                 activeTournament?.id?.let { viewModel.clearAllFixedSets(it) }
             },
             onDismiss = { showFixedSetSelectorModal = false }
+        )
+    }
+
+    // --- Admin Direct Assign Player to Team (Without Auction) ---
+    if (assigningPlayerToTeam != null) {
+        val targetPlayer = assigningPlayerToTeam!!
+        val tourneyTeams = remember(teams, activeTournament) {
+            teams.filter { it.tournamentId == (activeTournament?.id ?: targetPlayer.tournamentId) }
+        }
+        var selectedTeamId by remember(targetPlayer.id) {
+            mutableStateOf(targetPlayer.soldToTeamId ?: tourneyTeams.firstOrNull()?.id ?: "")
+        }
+        var priceStr by remember(targetPlayer.id) {
+            mutableStateOf((targetPlayer.soldPrice ?: targetPlayer.basePrice).toString())
+        }
+
+        AlertDialog(
+            onDismissRequest = { assigningPlayerToTeam = null },
+            title = { Text("Assign ${targetPlayer.name} to Team", color = textMain, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Directly add this player to a team squad without running the auction:", color = textSub, fontSize = 12.sp)
+                    if (tourneyTeams.isEmpty()) {
+                        Text("Create at least 1 team first.", color = UnsoldRed, fontSize = 12.sp)
+                    } else {
+                        tourneyTeams.forEach { team ->
+                            val selected = selectedTeamId == team.id
+                            Surface(
+                                onClick = { selectedTeamId = team.id },
+                                color = if (selected) themeAccent.copy(alpha = 0.22f) else surfaceBg,
+                                shape = RoundedCornerShape(8.dp),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (selected) themeAccent else textSub.copy(alpha = 0.25f)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${team.shortCode} • ${team.name}",
+                                        color = textMain,
+                                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = team.remainingPurse.formatIplCurrency(),
+                                        color = BidGreen,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = priceStr,
+                            onValueChange = { priceStr = it },
+                            label = { Text("Squad Price (₹ Cr, 0 = Free)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val price = priceStr.toDoubleOrNull() ?: 0.0
+                        if (selectedTeamId.isNotBlank()) {
+                            val ok = viewModel.assignPlayerDirectlyToTeam(targetPlayer.id, selectedTeamId, price)
+                            if (ok) {
+                                val tName = tourneyTeams.find { it.id == selectedTeamId }?.shortCode ?: "Team"
+                                Toast.makeText(context, "✅ ${targetPlayer.name} added to $tName!", Toast.LENGTH_SHORT).show()
+                                assigningPlayerToTeam = null
+                            } else {
+                                Toast.makeText(context, "⚠️ Insufficient team purse for ₹$price Cr!", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    enabled = selectedTeamId.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = BidGreen, contentColor = Color.White)
+                ) {
+                    Text("ASSIGN TO TEAM", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { assigningPlayerToTeam = null }) { Text("Cancel", color = textSub) }
+            },
+            containerColor = cardBg
         )
     }
 }
