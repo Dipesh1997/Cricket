@@ -52,17 +52,28 @@ fun TournamentScreen(
     val tournaments by viewModel.tournaments.collectAsState()
     val isMasterAdmin by viewModel.isMasterAdminMode.collectAsState()
     val activeTournamentId by viewModel.activeTournamentId.collectAsState()
-    val teams by viewModel.teams.collectAsState()
-    val players by viewModel.players.collectAsState()
+    val teams by viewModel.allTeams.collectAsState()
+    val players by viewModel.allPlayers.collectAsState()
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var showInviteCodeDialog by remember { mutableStateOf(false) }
     var editingTournament by remember { mutableStateOf<Tournament?>(null) }
     var deletingTournament by remember { mutableStateOf<Tournament?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+    var isIplArchiveExpanded by remember { mutableStateOf(false) }
     val pinnedTournamentIds by viewModel.pinnedTournamentIds.collectAsState()
 
-    val displayedTournaments = remember(tournaments, searchQuery, pinnedTournamentIds) {
+    val teamCountsByTourney = remember(teams) { teams.groupingBy { it.tournamentId }.eachCount() }
+    val playerCountsByTourney = remember(players) { players.groupingBy { it.tournamentId }.eachCount() }
+
+    val (regularTournaments, iplArchivedTournaments) = remember(
+        tournaments,
+        searchQuery,
+        pinnedTournamentIds,
+        teamCountsByTourney,
+        playerCountsByTourney,
+        isMasterAdmin
+    ) {
         val q = searchQuery.trim()
         val filtered = if (q.isEmpty()) {
             tournaments
@@ -74,7 +85,22 @@ fun TournamentScreen(
                     t.spectatorInviteCode.contains(q, ignoreCase = true)
             }
         }
-        filtered.sortedByDescending { it.id in pinnedTournamentIds }
+        val comparator = compareByDescending<Tournament> { it.id in pinnedTournamentIds }
+            .thenByDescending { t ->
+                val tc = teamCountsByTourney[t.id] ?: 0
+                val pc = playerCountsByTourney[t.id] ?: 0
+                tc > 0 || pc > 0
+            }
+            .thenByDescending { it.createdAt }
+
+        val sorted = filtered.sortedWith(comparator)
+        if (isMasterAdmin) {
+            val archived = sorted.filter { it.name.contains("ipl", ignoreCase = true) && it.id !in pinnedTournamentIds }
+            val main = sorted.filterNot { it.name.contains("ipl", ignoreCase = true) && it.id !in pinnedTournamentIds }
+            main to archived
+        } else {
+            sorted to emptyList()
+        }
     }
 
     val currentUser by viewModel.currentUser.collectAsState()
@@ -325,7 +351,7 @@ fun TournamentScreen(
                 )
 
                 Text(
-                    text = "SELECT TOURNAMENT WORKSPACE (${displayedTournaments.size})",
+                    text = "SELECT TOURNAMENT WORKSPACE (${regularTournaments.size + iplArchivedTournaments.size})",
                     color = textSub,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
@@ -333,10 +359,11 @@ fun TournamentScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(displayedTournaments, key = { it.id }) { tourney ->
-                        val isActive = tourney.id == activeTournamentId
-                        val isPinned = tourney.id in pinnedTournamentIds
+                val renderTournamentCard: @Composable (Tournament) -> Unit = { tourney ->
+                    val isActive = tourney.id == activeTournamentId
+                    val isPinned = tourney.id in pinnedTournamentIds
+                    val tCount = teamCountsByTourney[tourney.id] ?: 0
+                    val pCount = playerCountsByTourney[tourney.id] ?: 0
 
                         Card(
                             colors = CardDefaults.cardColors(containerColor = cardBg),
@@ -423,8 +450,8 @@ fun TournamentScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     StatChip(text = "Purse: ${tourney.defaultPurse.formatIplCurrency()}", backgroundColor = surfaceBg, textColor = textSub)
-                                    StatChip(text = "Teams: ${teams.count { it.tournamentId == tourney.id }}", backgroundColor = surfaceBg, textColor = textMain)
-                                    StatChip(text = "Players: ${players.count { it.tournamentId == tourney.id }}", backgroundColor = surfaceBg, textColor = textMain)
+                                    StatChip(text = "Teams: $tCount", backgroundColor = surfaceBg, textColor = textMain)
+                                    StatChip(text = "Players: $pCount", backgroundColor = surfaceBg, textColor = textMain)
                                 }
 
                                 Spacer(modifier = Modifier.height(10.dp))
@@ -536,6 +563,61 @@ fun TournamentScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
+                            }
+                        }
+                }
+
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(regularTournaments, key = { it.id }) { tourney ->
+                        renderTournamentCard(tourney)
+                    }
+
+                    if (isMasterAdmin && iplArchivedTournaments.isNotEmpty()) {
+                        item(key = "ipl_archive_folder") {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = if (isDarkTheme) StadiumSurface else LightPitchContainer),
+                                shape = RoundedCornerShape(14.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, themeAccent.copy(alpha = 0.6f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { isIplArchiveExpanded = !isIplArchiveExpanded }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        Icon(imageVector = Icons.Default.Folder, contentDescription = null, tint = themeAccent, modifier = Modifier.size(20.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column {
+                                            Text(
+                                                text = "📦 IPL Archive Folder",
+                                                color = textMain,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 14.sp
+                                            )
+                                            Text(
+                                                text = "${iplArchivedTournaments.size} IPL tournaments archived",
+                                                color = textSub,
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = if (isIplArchiveExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                        contentDescription = if (isIplArchiveExpanded) "Collapse" else "Expand",
+                                        tint = themeAccent
+                                    )
+                                }
+                            }
+                        }
+
+                        if (isIplArchiveExpanded) {
+                            items(iplArchivedTournaments, key = { "ipl_${it.id}" }) { tourney ->
+                                renderTournamentCard(tourney)
                             }
                         }
                     }

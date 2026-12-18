@@ -128,6 +128,9 @@ class AuctionViewModel(application: Application) : AndroidViewModel(application)
         list.find { it.id == id }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    val allTeams: StateFlow<List<Team>> = localRepository.teams
+    val allPlayers: StateFlow<List<Player>> = localRepository.players
+
     val teams: StateFlow<List<Team>> = combine(localRepository.teams, activeTournamentId) { list, tourneyId ->
         list.filter { it.tournamentId == tourneyId }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
