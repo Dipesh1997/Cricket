@@ -175,17 +175,7 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
     var isLastPlayerBattingAllowed by remember { mutableStateOf(true) }
 
     val attemptCreateMatch: () -> Unit = {
-        when {
-            teams.size < 2 -> {
-                Toast.makeText(context, "⚠️ Create at least 2 teams before starting a match.", Toast.LENGTH_LONG).show()
-            }
-            players.size < 2 -> {
-                Toast.makeText(context, "⚠️ Add at least 2 players to the tournament before starting a match.", Toast.LENGTH_LONG).show()
-            }
-            else -> {
-                showCreateMatchModal = true
-            }
-        }
+        showCreateMatchModal = true
     }
 
     // Player Selection for Scorer
@@ -375,16 +365,18 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "CRICBUZZ MATCHES 🏏",
                             color = themeAccent,
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 15.sp
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Text(
                             text = "${tourneyMatches.size} ${if (tourneyMatches.size == 1) "Match" else "Matches"} in Tournament",
@@ -393,71 +385,75 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                         )
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val scorerCode = activeTournament?.scorerInviteCode ?: ""
-                        if (scorerCode.isNotBlank()) {
-                            Surface(
-                                onClick = {
-                                    clipboardManager.setText(AnnotatedString(scorerCode))
-                                    Toast.makeText(context, "📋 Scorer Code '$scorerCode' copied!", Toast.LENGTH_SHORT).show()
-                                },
-                                color = (if (isDarkTheme) NeonBlue else LightPitchPrimary).copy(alpha = 0.15f),
-                                shape = RoundedCornerShape(8.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, (if (isDarkTheme) NeonBlue else LightPitchPrimary).copy(alpha = 0.4f))
+                    val scorerCode = activeTournament?.scorerInviteCode ?: ""
+                    if (scorerCode.isNotBlank()) {
+                        Surface(
+                            onClick = {
+                                clipboardManager.setText(AnnotatedString(scorerCode))
+                                Toast.makeText(context, "📋 Scorer Code '$scorerCode' copied!", Toast.LENGTH_SHORT).show()
+                            },
+                            color = (if (isDarkTheme) NeonBlue else LightPitchPrimary).copy(alpha = 0.15f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, (if (isDarkTheme) NeonBlue else LightPitchPrimary).copy(alpha = 0.4f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(imageVector = Icons.Default.VpnKey, contentDescription = null, tint = if (isDarkTheme) NeonBlue else LightPitchPrimary, modifier = Modifier.size(12.dp))
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text(scorerCode, color = textMain, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-
-                        if (canScore) {
-                            OutlinedButton(
-                                onClick = { showTeamGroupsModal = true },
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 6.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, (if (isDarkTheme) NeonBlue else LightPitchPrimary).copy(alpha = 0.6f))
-                            ) {
-                                Text("👥 Groups", color = if (isDarkTheme) NeonBlue else LightPitchPrimary, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    if (teams.size < 2) {
-                                        Toast.makeText(context, "⚠️ Create at least 2 teams first!", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        showRoundRobinModal = true
-                                    }
-                                },
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 6.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, BidGreen.copy(alpha = 0.7f))
-                            ) {
-                                Text("📅 Schedule", color = BidGreen, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
-                            }
-                            Button(
-                                onClick = { attemptCreateMatch() },
-                                colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = if (isDarkTheme) Color.Black else Color.White),
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                            ) {
-                                Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Icon(imageVector = Icons.Default.VpnKey, contentDescription = null, tint = if (isDarkTheme) NeonBlue else LightPitchPrimary, modifier = Modifier.size(12.dp))
                                 Spacer(modifier = Modifier.width(3.dp))
-                                Text("Match", fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                                Text(scorerCode, color = textMain, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                         }
                     }
                 }
 
-                // Filter Tabs: All, Upcoming, Live, Recent
-                if (tourneyMatches.isNotEmpty()) {
+                if (canScore) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = { attemptCreateMatch() },
+                            colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = if (isDarkTheme) Color.Black else Color.White),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Match / Upcoming", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (teams.size < 2) {
+                                    Toast.makeText(context, "⚠️ Create at least 2 teams first!", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    showRoundRobinModal = true
+                                }
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, BidGreen.copy(alpha = 0.7f))
+                        ) {
+                            Text("📅 Auto-Schedule", color = BidGreen, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                        }
+                        OutlinedButton(
+                            onClick = { showTeamGroupsModal = true },
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, (if (isDarkTheme) NeonBlue else LightPitchPrimary).copy(alpha = 0.6f))
+                        ) {
+                            Text("👥 Groups", color = if (isDarkTheme) NeonBlue else LightPitchPrimary, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+
+                // Filter Tabs: All, Upcoming, Live, Recent (Always visible)
+                run {
                     val upcomingCount = tourneyMatches.count { it.status == MatchStatus.SCHEDULED }
                     val liveCount = tourneyMatches.count { it.status != MatchStatus.COMPLETED && it.status != MatchStatus.SCHEDULED }
                     val completedCount = tourneyMatches.count { it.status == MatchStatus.COMPLETED }
@@ -526,51 +522,107 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (tourneyMatches.isEmpty()) {
-                        item {
-                            val needsTeams = teams.size < 2
-                            val needsPlayers = players.size < 2
-                            EmptyStateGuideCard(
-                                mainIcon = if (needsTeams) Icons.Default.Shield else if (needsPlayers) Icons.Default.Person else Icons.Default.SportsCricket,
-                                badgeText = if (needsTeams) "STEP 1: 2 TEAMS REQUIRED" else if (needsPlayers) "STEP 2: 2 PLAYERS REQUIRED" else "MATCH SCORER & SCORECARDS",
-                                title = if (needsTeams) "Create 2 Teams First 🛡️" else if (needsPlayers) "Add Players First 🏏" else "No Matches Scheduled Yet ⚡",
-                                description = if (needsTeams) {
-                                    "Create at least 2 franchise teams in the Teams tab before you can schedule and start a cricket match."
-                                } else if (needsPlayers) {
-                                    "Add at least 2 players to the tournament before scheduling and scoring a cricket match."
-                                } else {
-                                    "Schedule cricket matches between franchises with coin toss, live ball-by-ball commentary, and Cricbuzz-style scorecards."
-                                },
-                                steps = listOf(
-                                    GuideStep(
-                                        stepNumber = 1,
-                                        title = "Setup Match & Coin Toss",
-                                        description = "Choose Team A vs Team B, set overs (5, 10, 20 overs), and flip coin for live toss.",
-                                        icon = Icons.Default.Casino
-                                    ),
-                                    GuideStep(
-                                        stepNumber = 2,
-                                        title = "Live Ball-by-Ball Scoring",
-                                        description = "Record 0, 1, 2, 4, 6, Wides, No-Balls, and Wickets with undo support.",
-                                        icon = Icons.Default.SportsCricket
-                                    ),
-                                    GuideStep(
-                                        stepNumber = 3,
-                                        title = "Cricbuzz Scorecard & Standings",
-                                        description = "Full batter & bowler tables, partnerships, Net Run Rate, and Points Table update live.",
-                                        icon = Icons.Default.Assessment
+                        if (matchFilter == "UPCOMING") {
+                            item {
+                                Surface(
+                                    color = cardBg,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, IplGold.copy(alpha = 0.4f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(20.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text("📅 No Upcoming Matches Scheduled", color = textMain, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                                        Text(
+                                            "Create a single upcoming match (including TBD Semi-Final / Final), or auto-generate round-robin group fixtures.",
+                                            color = textSub,
+                                            fontSize = 12.sp
+                                        )
+                                        if (canScore) {
+                                            Button(
+                                                onClick = { attemptCreateMatch() },
+                                                colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = if (isDarkTheme) Color.Black else Color.White),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text("+ Create Upcoming Match 📅", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    if (teams.size < 2) {
+                                                        Toast.makeText(context, "⚠️ Create at least 2 teams first!", Toast.LENGTH_SHORT).show()
+                                                    } else {
+                                                        showRoundRobinModal = true
+                                                    }
+                                                },
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, BidGreen),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text("📅 Auto-Schedule All Teams / Groups", color = BidGreen, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (matchFilter == "LIVE" || matchFilter == "COMPLETED") {
+                            item {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 32.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = if (matchFilter == "LIVE") "No Live Matches Right Now 🔴" else "No Recent Completed Matches 🏆",
+                                        color = textSub,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
-                                ),
-                                primaryButtonText = if (needsTeams) {
-                                    "CREATE 2 TEAMS FIRST (${teams.size}/2) 🛡️"
-                                } else if (needsPlayers) {
-                                    "ADD PLAYERS FIRST (${players.size}/2) 👤"
-                                } else if (canScore) {
-                                    "+ TOSS & START MATCH 🏏"
-                                } else null,
-                                onPrimaryClick = if (canScore) attemptCreateMatch else null,
-                                isDarkTheme = isDarkTheme,
-                                accentColor = themeAccent
-                            )
+                                }
+                            }
+                        } else {
+                            item {
+                                val needsTeams = teams.size < 2
+                                val needsPlayers = players.size < 2
+                                EmptyStateGuideCard(
+                                    mainIcon = if (needsTeams) Icons.Default.Shield else if (needsPlayers) Icons.Default.Person else Icons.Default.SportsCricket,
+                                    badgeText = if (needsTeams) "STEP 1: TEAMS & UPCOMING FIXTURES" else if (needsPlayers) "STEP 2: 2 PLAYERS REQUIRED TO SCORE" else "MATCH SCORER & SCORECARDS",
+                                    title = if (needsTeams) "Create Teams or Upcoming TBD Match 🛡️" else if (needsPlayers) "Add Players or Create Upcoming Match 🏏" else "No Matches Scheduled Yet ⚡",
+                                    description = if (needsTeams) {
+                                        "Create franchise teams in the Teams tab, or schedule an Upcoming TBD Semi-Final / Final match right now."
+                                    } else if (needsPlayers) {
+                                        "Add players to score live matches, or schedule Upcoming matches & Round-Robin fixtures right now."
+                                    } else {
+                                        "Schedule cricket matches between franchises with coin toss, live ball-by-ball commentary, and Cricbuzz-style scorecards."
+                                    },
+                                    steps = listOf(
+                                        GuideStep(
+                                            stepNumber = 1,
+                                            title = "Create Upcoming or Live Match",
+                                            description = "Schedule League, Semi-Final, or Final matches (with TBD support) or auto-generate Round-Robin fixtures.",
+                                            icon = Icons.Default.Casino
+                                        ),
+                                        GuideStep(
+                                            stepNumber = 2,
+                                            title = "Live Ball-by-Ball Scoring",
+                                            description = "Record 0, 1, 2, 4, 6, Wides, No-Balls, and Wickets with undo support.",
+                                            icon = Icons.Default.SportsCricket
+                                        ),
+                                        GuideStep(
+                                            stepNumber = 3,
+                                            title = "Cricbuzz Scorecard & Standings",
+                                            description = "Full batter & bowler tables, partnerships, Net Run Rate, and Points Table update live.",
+                                            icon = Icons.Default.Assessment
+                                        )
+                                    ),
+                                    primaryButtonText = if (canScore) "+ CREATE MATCH / UPCOMING 📅" else null,
+                                    onPrimaryClick = if (canScore) attemptCreateMatch else null,
+                                    isDarkTheme = isDarkTheme,
+                                    accentColor = themeAccent
+                                )
+                            }
                         }
                     } else {
                         val filteredList = when (matchFilter) {
