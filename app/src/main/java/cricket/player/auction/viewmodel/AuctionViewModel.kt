@@ -47,6 +47,7 @@ class AuctionViewModel(application: Application) : AndroidViewModel(application)
     fun startDirectYouTubeBroadcast(
         title: String,
         description: String,
+        resolution: String = "720p",
         onResult: (YouTubeBroadcastResult) -> Unit
     ) {
         viewModelScope.launch {
@@ -63,7 +64,8 @@ class AuctionViewModel(application: Application) : AndroidViewModel(application)
             val result = YouTubeLiveStreamManager.createAndBindLiveBroadcast(
                 accessToken = token,
                 title = title,
-                description = description
+                description = description,
+                resolution = resolution
             )
             onResult(result)
         }

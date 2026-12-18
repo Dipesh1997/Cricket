@@ -43,7 +43,8 @@ object YouTubeLiveStreamManager {
         accessToken: String,
         title: String,
         description: String,
-        privacyStatus: String = "public"
+        privacyStatus: String = "public",
+        resolution: String = "720p"
     ): YouTubeBroadcastResult = withContext(Dispatchers.IO) {
         try {
             // 1. Create LiveBroadcast
@@ -94,7 +95,7 @@ object YouTubeLiveStreamManager {
                 })
                 add("cdn", JsonObject().apply {
                     addProperty("frameRate", "30fps")
-                    addProperty("resolution", "720p")
+                    addProperty("resolution", if (resolution == "1080p") "1080p" else "720p")
                     addProperty("ingestionType", "rtmp")
                 })
             }

@@ -83,6 +83,17 @@ enum class BroadcastAnimKind {
     FOUR, SIX, WICKET, FIFTY, HUNDRED, TARGET_CHASE, VICTORY
 }
 
+enum class StreamQuality(
+    val label: String,
+    val width: Int,
+    val height: Int,
+    val bitrateBps: Int,
+    val ytResolution: String
+) {
+    HD_720("720p HD", 1280, 720, 2800 * 1000, "720p"),
+    FHD_1080("1080p Full HD", 1920, 1080, 6000 * 1000, "1080p")
+}
+
 data class BroadcastAnimState(
     val kind: BroadcastAnimKind,
     val title: String,
@@ -157,6 +168,9 @@ object LiveStreamSessionManager {
     private val _isMicMuted = MutableStateFlow(false)
     val isMicMuted: StateFlow<Boolean> = _isMicMuted.asStateFlow()
 
+    private val _streamQuality = MutableStateFlow(StreamQuality.FHD_1080)
+    val streamQuality: StateFlow<StreamQuality> = _streamQuality.asStateFlow()
+
     private val connectChecker = object : ConnectChecker {
         override fun onConnectionStarted(url: String) {
             mainHandler.post { _streamStatusText.value = "Connecting RTMP to YouTube..." }
@@ -230,17 +244,38 @@ object LiveStreamSessionManager {
         monitorJob = job
     }
 
+    private fun startCameraPreviewWithFallback(cam: RtmpCamera2, quality: StreamQuality) {
+        val facing = if (_useFrontCamera.value) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
+        val startedSelected = runCatching {
+            cam.startPreview(facing, quality.width, quality.height)
+            true
+        }.getOrDefault(false)
+        if (!startedSelected && quality != StreamQuality.HD_720) {
+            cam.startPreview(facing, StreamQuality.HD_720.width, StreamQuality.HD_720.height)
+        }
+    }
+
+    fun setStreamQuality(quality: StreamQuality) {
+        _streamQuality.value = quality
+        val cam = rtmpCamera
+        if (cam != null && !cam.isStreaming) {
+            runCatching {
+                if (cam.isOnPreview) cam.stopPreview()
+                startCameraPreviewWithFallback(cam, quality)
+                overlayFilter = null
+                applyOverlayToCamera(cam)
+            }
+        }
+    }
+
     fun attachOpenGlView(openGlView: OpenGlView, context: Context) {
         val existing = rtmpCamera
+        val quality = _streamQuality.value
         if (existing != null) {
             runCatching {
                 existing.replaceView(openGlView)
                 if (!existing.isOnPreview) {
-                    existing.startPreview(
-                        if (_useFrontCamera.value) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK,
-                        1280,
-                        720
-                    )
+                    startCameraPreviewWithFallback(existing, quality)
                 }
                 overlayFilter = null
                 applyOverlayToCamera(existing)
@@ -255,11 +290,7 @@ object LiveStreamSessionManager {
         rtmpCamera = cam
         runCatching {
             if (!cam.isOnPreview) {
-                cam.startPreview(
-                    if (_useFrontCamera.value) CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK,
-                    1280,
-                    720
-                )
+                startCameraPreviewWithFallback(cam, quality)
             }
             overlayFilter = null
             applyOverlayToCamera(cam)
@@ -304,7 +335,9 @@ object LiveStreamSessionManager {
                     }
                 }
                 val rotation = runCatching { CameraHelper.getCameraOrientation(context) }.getOrDefault(0)
-                val videoOk = cam.prepareVideo(1280, 720, 30, 2500 * 1000, rotation) ||
+                val q = _streamQuality.value
+                val videoOk = (q == StreamQuality.FHD_1080 && cam.prepareVideo(q.width, q.height, 30, q.bitrateBps, rotation)) ||
+                    cam.prepareVideo(StreamQuality.HD_720.width, StreamQuality.HD_720.height, 30, StreamQuality.HD_720.bitrateBps, rotation) ||
                     cam.prepareVideo(640, 480, 30, 1200 * 1000, rotation)
                 if (!videoOk) {
                     _errorMessage.value = "Could not initialize camera video encoder for RTMP stream."
@@ -419,7 +452,9 @@ object LiveStreamSessionManager {
             val audioSource = if (hasAudioPermission && !_isMicMuted.value) MicrophoneSource() else NoAudioSource()
             val stream = GenericStream(context.applicationContext, connectChecker, bmpSource, audioSource)
 
-            val videoOk = stream.prepareVideo(1280, 720, 2500 * 1000) ||
+            val q = _streamQuality.value
+            val videoOk = (q == StreamQuality.FHD_1080 && stream.prepareVideo(1920, 1080, 5000 * 1000)) ||
+                stream.prepareVideo(1280, 720, 2500 * 1000) ||
                 stream.prepareVideo(854, 480, 1500 * 1000)
             if (!videoOk) {
                 _errorMessage.value = "Could not initialize video encoder for Auction Live Stream."

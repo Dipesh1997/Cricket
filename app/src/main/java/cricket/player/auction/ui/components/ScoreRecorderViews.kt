@@ -1804,6 +1804,7 @@ fun AuctionYouTubeLiveDialog(
     val streamStatusText by LiveStreamSessionManager.streamStatusText.collectAsState()
     val errorMessage by LiveStreamSessionManager.errorMessage.collectAsState()
     val isMicMuted by LiveStreamSessionManager.isMicMuted.collectAsState()
+    val streamQuality by LiveStreamSessionManager.streamQuality.collectAsState()
 
     var streamUrlInput by remember { mutableStateOf(initialStreamUrl) }
     var isCreatingBroadcast by remember { mutableStateOf(false) }
@@ -2096,6 +2097,39 @@ fun AuctionYouTubeLiveDialog(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Quality:", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        cricket.player.auction.data.remote.StreamQuality.entries.forEach { q ->
+                            val selected = streamQuality == q
+                            Surface(
+                                onClick = {
+                                    if (!isRtmpStreaming) {
+                                        LiveStreamSessionManager.setStreamQuality(q)
+                                    } else {
+                                        Toast.makeText(context, "Stop stream first to change quality.", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                color = if (selected) IplGold else Color(0xFF142238),
+                                shape = RoundedCornerShape(8.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) IplGold else Color(0xFF334155))
+                            ) {
+                                Text(
+                                    text = q.label,
+                                    color = if (selected) Color.Black else Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         for (i in 0 until 3) {
@@ -2195,6 +2229,39 @@ fun AuctionYouTubeLiveDialog(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Quality:", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        cricket.player.auction.data.remote.StreamQuality.entries.forEach { q ->
+                            val selected = streamQuality == q
+                            Surface(
+                                onClick = {
+                                    if (!isRtmpStreaming) {
+                                        LiveStreamSessionManager.setStreamQuality(q)
+                                    } else {
+                                        Toast.makeText(context, "Stop stream first to change quality.", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                color = if (selected) IplGold else Color(0xFF142238),
+                                shape = RoundedCornerShape(8.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) IplGold else Color(0xFF334155))
+                            ) {
+                                Text(
+                                    text = q.label,
+                                    color = if (selected) Color.Black else Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (activeBroadcast?.success == true || isRtmpStreaming) {
@@ -2231,7 +2298,8 @@ fun AuctionYouTubeLiveDialog(
                                     LiveStreamSessionManager.setStatusText("Creating Auction YouTube Live...")
                                     viewModel.startDirectYouTubeBroadcast(
                                         title = "Live Auction: $tournamentName",
-                                        description = "Live cricket player auction broadcast from Cricket Hub."
+                                        description = "Live cricket player auction broadcast from Cricket Hub.",
+                                        resolution = streamQuality.ytResolution
                                     ) { res ->
                                         isCreatingBroadcast = false
                                         if (res.success) {
@@ -2781,6 +2849,7 @@ fun PrismYouTubeLiveStreamerDialog(
     val streamStatusText by LiveStreamSessionManager.streamStatusText.collectAsState()
     val errorMessage by LiveStreamSessionManager.errorMessage.collectAsState()
     val isMicMuted by LiveStreamSessionManager.isMicMuted.collectAsState()
+    val streamQuality by LiveStreamSessionManager.streamQuality.collectAsState()
 
     var streamUrlInput by remember(initialStreamUrl) {
         mutableStateOf(
@@ -3061,6 +3130,40 @@ fun PrismYouTubeLiveStreamerDialog(
                         }
                     }
 
+                    // Stream Quality Selector (720p HD / 1080p Full HD)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Quality:", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        cricket.player.auction.data.remote.StreamQuality.entries.forEach { q ->
+                            val selected = streamQuality == q
+                            Surface(
+                                onClick = {
+                                    if (!isRtmpStreaming) {
+                                        LiveStreamSessionManager.setStreamQuality(q)
+                                    } else {
+                                        Toast.makeText(context, "Stop stream first to change quality.", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                color = if (selected) IplGold else Color(0xFF142238),
+                                shape = RoundedCornerShape(8.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) IplGold else Color(0xFF334155))
+                            ) {
+                                Text(
+                                    text = q.label,
+                                    color = if (selected) Color.Black else Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+
                     // Full-width Start / End YouTube Stream Button (never wraps vertically)
                     if (activeBroadcast?.success == true || isRtmpStreaming || streamUrlInput.isNotBlank()) {
                         Button(
@@ -3095,7 +3198,11 @@ fun PrismYouTubeLiveStreamerDialog(
                                 isCreatingBroadcast = true
                                 LiveStreamSessionManager.clearError()
                                 LiveStreamSessionManager.setStatusText("Creating YouTube Live Broadcast...")
-                                viewModel.startDirectYouTubeBroadcast(streamTitle, streamDescription) { res ->
+                                viewModel.startDirectYouTubeBroadcast(
+                                    title = streamTitle,
+                                    description = streamDescription,
+                                    resolution = streamQuality.ytResolution
+                                ) { res ->
                                     isCreatingBroadcast = false
                                     if (res.success) {
                                         streamUrlInput = res.watchUrl
