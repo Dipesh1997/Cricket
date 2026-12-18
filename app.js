@@ -1180,15 +1180,29 @@ function startBidTimer() {
 }
 
 // --- TEAMS & SQUADS ENGINE ---
+function getActiveTourneyTeams() {
+  return (state.teams || []).filter(t => !state.activeTournamentId || t.tournamentId === state.activeTournamentId);
+}
+
+function getActiveTourneyPlayers() {
+  return (state.players || []).filter(p => !state.activeTournamentId || p.tournamentId === state.activeTournamentId);
+}
+
+function getActiveTourneyMatches() {
+  return (state.matches || []).filter(m => !state.activeTournamentId || m.tournamentId === state.activeTournamentId);
+}
+
 function renderTeams() {
   const container = document.getElementById("teamsGridList");
   if (!container) return;
   const isAdmin = state.currentUser.role === "ADMIN_AUCTIONEER";
   const isMaster = isMasterAdminMode();
-  container.innerHTML = state.teams.map(t => {
+  const tourneyTeams = getActiveTourneyTeams();
+  const tourneyPlayers = getActiveTourneyPlayers();
+  container.innerHTML = tourneyTeams.map(t => {
     const remaining = t.totalPurse - t.spentPurse;
     const spentPct = Math.min(100, (t.spentPurse / t.totalPurse) * 100);
-    const squad = state.players.filter(p => p.soldToTeamId === t.id);
+    const squad = tourneyPlayers.filter(p => p.soldToTeamId === t.id);
     return `
       <div class="team-card">
         <div class="team-header">
@@ -1237,7 +1251,7 @@ function renderTeams() {
 function directAssignPlayerToTeamWeb(teamId) {
   const team = state.teams.find(t => t.id === teamId);
   if (!team) return;
-  const available = state.players.filter(p => p.status !== "SOLD" || !p.soldToTeamId);
+  const available = getActiveTourneyPlayers().filter(p => p.status !== "SOLD" || !p.soldToTeamId);
   if (available.length === 0) {
     showToast("⚠️ No unsold/available players in the tournament list.");
     return;
@@ -1292,7 +1306,7 @@ function renderPlayers() {
         </tr>
       </thead>
       <tbody>
-        ${state.players.map(p => `
+        ${getActiveTourneyPlayers().map(p => `
           <tr>
             <td><strong>${p.name}</strong></td>
             <td>${p.role}</td>
@@ -1432,9 +1446,48 @@ function renderLiveScorer() {
     tabCodeEl.innerText = activeTourney.scorerInviteCode || "SC8K2M";
   }
 
-  const activeMatch = state.matches.find(m => m.id === state.activeMatchId) || state.matches[0];
+  const tourneyMatches = getActiveTourneyMatches();
+  const activeMatch = tourneyMatches.find(m => m.id === state.activeMatchId) || tourneyMatches[0] || null;
   if (!activeMatch) {
+    const batNameEl = document.getElementById("scorerBattingTeamName");
+    if (batNameEl) batNameEl.innerText = "No Matches Yet";
     document.getElementById("scorerScoreText").innerText = "0 / 0";
+    const ovEl = document.getElementById("scorerOversText");
+    if (ovEl) ovEl.innerText = "(0.0 / 0 Overs)";
+    const tBox = document.getElementById("targetRequirementBox");
+    if (tBox) tBox.innerHTML = `<div style="color: var(--color-text-sub); font-size: 0.85rem;">Create an Upcoming match or Auto-Schedule below.</div>`;
+    const cCont = document.getElementById("cricbuzzCreaseContainer");
+    if (cCont) {
+      let filterBar = document.getElementById("webScorerMatchBar");
+      if (!filterBar && cCont.parentElement) {
+        filterBar = document.createElement("div");
+        filterBar.id = "webScorerMatchBar";
+        cCont.parentElement.insertBefore(filterBar, cCont);
+      }
+      if (filterBar) {
+        const canReset = state.currentUser.role === "ADMIN_AUCTIONEER" || isMasterAdminMode();
+        filterBar.innerHTML = `
+          <div style="background: rgba(15,23,42,0.7); border: 1px solid var(--color-border); border-radius: 10px; padding: 10px; margin-bottom: 12px;">
+            <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: space-between;">
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button class="btn btn-sm btn-gold" onclick="state._webMatchFilter='ALL'; renderLiveScorer()">All (0)</button>
+                <button class="btn btn-sm btn-secondary" onclick="state._webMatchFilter='UPCOMING'; renderLiveScorer()">Upcoming (0) 📅</button>
+                <button class="btn btn-sm btn-secondary" onclick="state._webMatchFilter='LIVE'; renderLiveScorer()">Live (0) 🔴</button>
+                <button class="btn btn-sm btn-secondary" onclick="state._webMatchFilter='COMPLETED'; renderLiveScorer()">Recent (0) 🏆</button>
+              </div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button class="btn btn-sm btn-gold" onclick="createUpcomingMatchWeb()">+ Upcoming / TBD</button>
+                <button class="btn btn-sm btn-secondary" onclick="generateRoundRobinScheduleWeb()">📅 Auto-Schedule</button>
+                <button class="btn btn-sm btn-secondary" onclick="manageTeamGroupsWeb()">👥 Groups</button>
+                ${canReset ? `<button class="btn btn-sm btn-danger" onclick="resetAllMatchesForTournamentWeb()">🗑️ Reset Matches</button>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+      cCont.innerHTML = "";
+    }
+    syncScorerSelectors();
     return;
   }
   const currentInnings = activeMatch.currentInnings || 1;
@@ -1541,6 +1594,7 @@ function renderLiveScorer() {
               <button class="btn btn-sm btn-gold" onclick="createUpcomingMatchWeb()">+ Upcoming / TBD</button>
               <button class="btn btn-sm btn-secondary" onclick="generateRoundRobinScheduleWeb()">📅 Auto-Schedule</button>
               <button class="btn btn-sm btn-secondary" onclick="manageTeamGroupsWeb()">👥 Groups</button>
+              ${(state.currentUser.role === "ADMIN_AUCTIONEER" || isMasterAdminMode()) ? `<button class="btn btn-sm btn-danger" onclick="resetAllMatchesForTournamentWeb()">🗑️ Reset All Matches</button>` : ''}
             </div>
           </div>
           ${filteredMatches.length === 0 ? `<div style="font-size: 0.78rem; color: var(--color-text-sub);">No matches in this tab yet.</div>` : `
@@ -2080,7 +2134,7 @@ function renderPointsTable() {
         </tr>
       </thead>
       <tbody>
-        ${state.teams.map(t => `
+        ${getActiveTourneyTeams().map(t => `
           <tr>
             <td><strong>${t.name}</strong></td>
             <td>0</td>
@@ -2595,7 +2649,7 @@ function populateMatchModalOptions() {
   const teamASelect = document.getElementById("newMatchTeamA");
   const teamBSelect = document.getElementById("newMatchTeamB");
   if (!teamASelect || !teamBSelect) return;
-  const options = state.teams.map(t => `<option value="${t.id}">${t.name} (${t.shortCode})</option>`).join("");
+  const options = getActiveTourneyTeams().map(t => `<option value="${t.id}">${t.name} (${t.shortCode})</option>`).join("");
   teamASelect.innerHTML = options;
   teamBSelect.innerHTML = options;
 }
@@ -2631,9 +2685,9 @@ function submitCreateMatch() {
 }
 
 function doSpinWheel() {
-  const upNext = state.players.filter(p => p.status === "UP_NEXT");
+  const upNext = getActiveTourneyPlayers().filter(p => p.status === "UP_NEXT");
   const fixedPlayers = upNext.filter(p => p.isFixedSet);
-  const totalTeams = state.teams.length;
+  const totalTeams = getActiveTourneyTeams().length;
   const displayEl = document.getElementById("spinWheelDisplay");
 
   // Fixed sets must be an exact multiple of the total number of teams
@@ -2895,19 +2949,20 @@ function getCurrentCreasePlayers(match) {
 }
 
 function syncScorerSelectors() {
+  const tourneyMatches = getActiveTourneyMatches();
   const matchSel = document.getElementById("scorerMatchSelect");
   if (matchSel) {
-    const tourneyMatches = (state.matches || []).filter(m => !state.activeTournamentId || m.tournamentId === state.activeTournamentId);
-    const list = tourneyMatches.length ? tourneyMatches : (state.matches || []);
-    matchSel.innerHTML = list.map(m => {
-      const tA = state.teams.find(t => t.id === m.teamAId)?.shortCode || "TMA";
-      const tB = state.teams.find(t => t.id === m.teamBId)?.shortCode || "TMB";
-      const sel = m.id === state.activeMatchId ? "selected" : "";
-      return `<option value="${m.id}" ${sel}>${tA} vs ${tB} (${m.teamARuns || 0}/${m.teamAWickets || 0})</option>`;
-    }).join("");
+    matchSel.innerHTML = tourneyMatches.length === 0
+      ? `<option value="">No matches in this tournament</option>`
+      : tourneyMatches.map(m => {
+          const tA = state.teams.find(t => t.id === m.teamAId)?.shortCode || "TBD";
+          const tB = state.teams.find(t => t.id === m.teamBId)?.shortCode || "TBD";
+          const sel = m.id === state.activeMatchId ? "selected" : "";
+          return `<option value="${m.id}" ${sel}>${tA} vs ${tB} (${m.teamARuns || 0}/${m.teamAWickets || 0})</option>`;
+        }).join("");
   }
 
-  const activeMatch = state.matches.find(m => m.id === state.activeMatchId) || state.matches[0];
+  const activeMatch = tourneyMatches.find(m => m.id === state.activeMatchId) || tourneyMatches[0];
   if (!activeMatch) return;
   const { striker, nonStriker, bowler, battingSquad, bowlingSquad } = getCurrentCreasePlayers(activeMatch);
   const sEl = document.getElementById("strikerSelect");
@@ -2917,7 +2972,9 @@ function syncScorerSelectors() {
     sEl.innerHTML = (battingSquad.length ? battingSquad : [striker]).map(p => `<option value="${p.id}" ${p.id === striker.id ? "selected" : ""}>🏏 ${p.name}*</option>`).join("");
   }
   if (nsEl) {
-    nsEl.innerHTML = (battingSquad.length ? battingSquad : [nonStriker]).map(p => `<option value="${p.id}" ${p.id === nonStriker.id ? "selected" : ""}>🏏 ${p.name}</option>`).join("");
+    const noneOpt = activeMatch.isLastPlayerBattingAllowed ? `<option value="__NONE__" ${!nonStriker ? "selected" : ""}>⚡ No Non-Striker (Last Man)</option>` : "";
+    const playerOpts = battingSquad.map(p => `<option value="${p.id}" ${nonStriker && p.id === nonStriker.id ? "selected" : ""}>🏏 ${p.name}</option>`).join("");
+    nsEl.innerHTML = noneOpt + playerOpts;
   }
   if (bEl) {
     bEl.innerHTML = (bowlingSquad.length ? bowlingSquad : [bowler]).map(p => `<option value="${p.id}" ${p.id === bowler.id ? "selected" : ""}>⚾ ${p.name}</option>`).join("");
@@ -4018,7 +4075,28 @@ renderLiveScorer = function() {
   syncScorerSelectors();
 };
 
+function resetAllMatchesForTournamentWeb() {
+  const activeTourney = state.tournaments.find(t => t.id === state.activeTournamentId) || state.tournaments[0];
+  if (!activeTourney) { showToast("⚠️ No active tournament selected."); return; }
+  if (!confirm(`⚠️ Delete ALL matches and ball records for "${activeTourney.name}"?\nTeams and players will remain untouched.`)) return;
+
+  const removedIds = new Set(state.matches.filter(m => m.tournamentId === activeTourney.id).map(m => m.id));
+  state.matches = state.matches.filter(m => m.tournamentId !== activeTourney.id);
+  state.ballRecords = (state.ballRecords || []).filter(b => !removedIds.has(b.matchId) && b.tournamentId !== activeTourney.id);
+  if (removedIds.has(state.activeMatchId)) {
+    state.activeMatchId = "";
+  }
+  if (db) {
+    db.ref(`v2/tournaments/${activeTourney.id}/matches`).remove().catch(() => {});
+    db.ref(`v2/tournaments/${activeTourney.id}/ballRecords`).remove().catch(() => {});
+  }
+  saveToFirebase();
+  renderAll();
+  showToast(`🗑️ All matches reset for ${activeTourney.name}!`);
+}
+
 if (typeof window !== "undefined") {
+  window.resetAllMatchesForTournamentWeb = resetAllMatchesForTournamentWeb;
   window.openYouTubeStudio = openYouTubeStudio;
   window.closeYouTubeStudio = closeYouTubeStudio;
   window.switchWebStudioCamera = switchWebStudioCamera;
@@ -4183,7 +4261,28 @@ function generateRoundRobinScheduleWeb() {
   showToast(`📅 Generated ${created} upcoming fixtures!`);
 }
 
+function resetAllMatchesForTournamentWeb() {
+  const activeTourney = state.tournaments.find(t => t.id === state.activeTournamentId) || state.tournaments[0];
+  if (!activeTourney) { showToast("⚠️ No active tournament selected."); return; }
+  if (!confirm(`⚠️ Delete ALL matches and ball records for "${activeTourney.name}"?\nTeams and players will remain untouched.`)) return;
+
+  const removedIds = new Set(state.matches.filter(m => m.tournamentId === activeTourney.id).map(m => m.id));
+  state.matches = state.matches.filter(m => m.tournamentId !== activeTourney.id);
+  state.ballRecords = (state.ballRecords || []).filter(b => !removedIds.has(b.matchId) && b.tournamentId !== activeTourney.id);
+  if (removedIds.has(state.activeMatchId)) {
+    state.activeMatchId = "";
+  }
+  if (db) {
+    db.ref(`v2/tournaments/${activeTourney.id}/matches`).remove().catch(() => {});
+    db.ref(`v2/tournaments/${activeTourney.id}/ballRecords`).remove().catch(() => {});
+  }
+  saveToFirebase();
+  renderAll();
+  showToast(`🗑️ All matches reset for ${activeTourney.name}!`);
+}
+
 if (typeof window !== "undefined") {
+  window.resetAllMatchesForTournamentWeb = resetAllMatchesForTournamentWeb;
   window.toggleWebMicMute = toggleWebMicMute;
   window.setWebStreamQuality = setWebStreamQuality;
   window.directAssignPlayerToTeamWeb = directAssignPlayerToTeamWeb;
