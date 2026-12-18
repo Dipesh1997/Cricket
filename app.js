@@ -3253,6 +3253,153 @@ function drawAuctionBroadcastCanvas(ctx, canvas) {
   }
 }
 
+function drawMatchScorebugCanvas(ctx, canvas) {
+  const match = state.matches.find(m => m.id === state.activeMatchId) || state.matches[0];
+  if (!match) return;
+  const inn = match.currentInnings || 1;
+  const batTeam = state.teams.find(t => t.id === (inn === 1 ? match.teamAId : match.teamBId));
+  const bowlTeam = state.teams.find(t => t.id === (inn === 1 ? match.teamBId : match.teamAId));
+  const batShort = batTeam?.shortCode || "BAT";
+  const bowlShort = bowlTeam?.shortCode || "BOWL";
+  const runs = inn === 1 ? (match.teamARuns || 0) : (match.teamBRuns || 0);
+  const wkts = inn === 1 ? (match.teamAWickets || 0) : (match.teamBWickets || 0);
+
+  const innBalls = (state.ballRecords || []).filter(b => b.matchId === match.id && (b.innings || 1) === inn);
+  const legalBalls = innBalls.filter(b => b.extraType !== "WIDE" && b.extraType !== "NO_BALL").length;
+  const ovStr = `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
+  const overIdx = Math.floor(legalBalls / 6);
+  const totalOv = match.totalOvers || 20;
+  const ballsRem = Math.max(0, totalOv * 6 - legalBalls);
+  const crr = legalBalls > 0 ? ((runs * 6) / legalBalls).toFixed(2) : "0.00";
+  const target = (match.teamARuns || 0) + 1;
+  const need = Math.max(0, target - (match.teamBRuns || 0));
+
+  const { striker, nonStriker, bowler } = getCurrentCreasePlayers(match);
+  const sRuns = innBalls.filter(b => b.strikerId === striker.id).reduce((s, b) => s + (b.runsScored || 0), 0);
+  const sBalls = innBalls.filter(b => b.strikerId === striker.id && b.extraType !== "WIDE").length;
+  const nsRuns = innBalls.filter(b => b.strikerId === nonStriker.id).reduce((s, b) => s + (b.runsScored || 0), 0);
+  const nsBalls = innBalls.filter(b => b.strikerId === nonStriker.id && b.extraType !== "WIDE").length;
+
+  const bwBalls = innBalls.filter(b => b.bowlerId === bowler.id);
+  const bwRuns = bwBalls.reduce((s, b) => s + (b.runsScored || 0), 0);
+  const bwWkts = bwBalls.filter(b => b.isWicket).length;
+  const bwLegal = bwBalls.filter(b => b.extraType !== "WIDE" && b.extraType !== "NO_BALL").length;
+  const bwEcon = bwLegal > 0 ? ((bwRuns * 6) / bwLegal).toFixed(2) : "0.00";
+  const thisOver = innBalls.filter(b => (b.overNumber || 0) === overIdx).slice(-6);
+
+  const w = canvas.width;
+  const bx = 20, by = canvas.height - 256, bw = w - 40, bh = 242;
+
+  ctx.fillStyle = "rgba(22, 12, 18, 0.94)";
+  ctx.strokeStyle = "#4b2a36";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, bw, bh, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  // Dividers
+  ctx.strokeStyle = "#502d3a";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(bx + 10, by + 98); ctx.lineTo(bx + bw - 10, by + 98);
+  ctx.moveTo(bx + bw * 0.49, by + 8); ctx.lineTo(bx + bw * 0.49, by + 98);
+  ctx.moveTo(bx + 10, by + 190); ctx.lineTo(bx + bw - 10, by + 190);
+  ctx.stroke();
+
+  // Row 1 Left: Batsmen
+  ctx.fillStyle = "#1d4ed8";
+  ctx.beginPath(); ctx.roundRect(bx + 16, by + 10, 170, 24, 5); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = "bold 14px sans-serif";
+  ctx.fillText((batTeam?.name || batShort).toUpperCase().slice(0, 16), bx + 24, by + 27);
+  ctx.fillStyle = "#cbd5e1"; ctx.font = "bold 13px sans-serif";
+  ctx.fillText(`BATTING • ${ballsRem} BALLS LEFT`, bx + 196, by + 27);
+
+  ctx.fillStyle = "#fff"; ctx.font = "bold 22px sans-serif";
+  ctx.fillText(`▸ ${(striker.name || "Striker").toUpperCase().slice(0, 18)}`, bx + 18, by + 58);
+  ctx.textAlign = "right";
+  ctx.fillText(`${sRuns} (${sBalls})`, bx + bw * 0.49 - 18, by + 58);
+  ctx.textAlign = "left";
+
+  ctx.fillStyle = "#cbd5e1"; ctx.font = "bold 19px sans-serif";
+  ctx.fillText(`  ${(nonStriker.name || "Non-Striker").toUpperCase().slice(0, 18)}`, bx + 18, by + 86);
+  ctx.textAlign = "right";
+  ctx.fillText(`${nsRuns} (${nsBalls})`, bx + bw * 0.49 - 18, by + 86);
+  ctx.textAlign = "left";
+
+  // Row 1 Right: Big Score + Target
+  const rx = bx + bw * 0.51;
+  ctx.fillStyle = "#1d4ed8";
+  ctx.beginPath(); ctx.roundRect(rx, by + 10, 160, 24, 5); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = "bold 14px sans-serif";
+  ctx.fillText(`${batShort} ${runs}/${wkts}`, rx + 10, by + 27);
+
+  ctx.fillStyle = "#be123c";
+  ctx.beginPath(); ctx.roundRect(rx + 174, by + 10, bw * 0.49 - 190, 24, 5); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = "bold 14px sans-serif";
+  const inn2Extra = inn === 2 ? ` ${match.teamARuns || 0}/${match.teamAWickets || 0}` : "";
+  ctx.fillText(`${(bowlTeam?.name || bowlShort).toUpperCase().slice(0, 14)}${inn2Extra}`, rx + 184, by + 27);
+
+  ctx.fillStyle = "#fff"; ctx.font = "bold 44px sans-serif";
+  ctx.fillText(`${runs}/${wkts}`, rx, by + 80);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#f87171"; ctx.font = "bold 14px sans-serif";
+  ctx.fillText(inn === 2 ? `TARGET ${target} RUNS` : `1ST INNINGS • CRR ${crr}`, bx + bw - 18, by + 54);
+  ctx.fillStyle = "#facc15"; ctx.font = "bold 24px sans-serif";
+  ctx.fillText(inn === 2 ? `NEED ${need} IN ${ballsRem}B` : `OV ${ovStr}/${totalOv}.0`, bx + bw - 18, by + 84);
+  ctx.textAlign = "left";
+
+  // Row 2: Ongoing Over & 6 Circles
+  ctx.fillStyle = "#facc15"; ctx.font = "bold 15px sans-serif";
+  ctx.fillText(`OVER ${overIdx + 1}`, bx + 18, by + 118);
+  ctx.fillStyle = "#cbd5e1"; ctx.font = "bold 14px sans-serif";
+  ctx.fillText(`${runs}/${wkts} SCORE   •   ${ovStr} OVERS   •   ${ballsRem} BALLS REM`, bx + 180, by + 118);
+  ctx.fillStyle = "#be123c";
+  ctx.beginPath(); ctx.roundRect(bx + bw - 150, by + 102, 132, 22, 5); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = "bold 13px sans-serif";
+  ctx.fillText(bowlShort.toUpperCase().slice(0, 12), bx + bw - 138, by + 118);
+
+  const startX = bx + 200, gap = 158, cy = by + 148, cr = 21;
+  for (let i = 0; i < 6; i++) {
+    const cx = startX + i * gap;
+    const b = thisOver[i];
+    let lbl = "", col = "#1e293b";
+    if (b) {
+      if (b.isWicket) { lbl = "W"; col = "#dc2626"; }
+      else if (b.extraType && b.extraType !== "NONE") { lbl = `${b.runsScored || 0}${b.extraType.slice(0, 1)}`; col = "#9333ea"; }
+      else if ((b.runsScored || 0) === 4) { lbl = "4"; col = "#2563eb"; }
+      else if ((b.runsScored || 0) === 6) { lbl = "6"; col = "#d97706"; }
+      else if ((b.runsScored || 0) === 0) { lbl = "•"; col = "#334155"; }
+      else { lbl = `${b.runsScored}`; col = "#64748b"; }
+    }
+    ctx.fillStyle = col;
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = "bold 18px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(lbl, cx, cy + 6);
+    ctx.fillStyle = "#94a3b8"; ctx.font = "bold 13px sans-serif";
+    ctx.fillText(`${i + 1}`, cx, cy + 36);
+  }
+  ctx.textAlign = "left";
+
+  // Row 3: Bowler Figures, Econ & Name
+  ctx.fillStyle = "#94a3b8"; ctx.font = "bold 12px sans-serif";
+  ctx.fillText("FIGURES", bx + 20, by + 208);
+  ctx.fillText("ECON", bx + 150, by + 208);
+  ctx.fillStyle = "#fff"; ctx.font = "bold 20px sans-serif";
+  ctx.fillText(`${bwRuns}-${bwWkts}`, bx + 20, by + 232);
+  ctx.fillText(bwEcon, bx + 150, by + 232);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#facc15"; ctx.font = "bold 12px sans-serif";
+  ctx.fillText("BOWLER", bx + bw - 20, by + 208);
+  ctx.fillStyle = "#fff"; ctx.font = "italic bold 24px sans-serif";
+  ctx.fillText((bowler.name || "BOWLER").toUpperCase().slice(0, 22), bx + bw - 20, by + 233);
+  ctx.textAlign = "left";
+}
+
 function startWebCanvasLoop() {
   const canvas = document.getElementById("ytStudioCanvas");
   const video = document.getElementById("ytStudioHiddenVideo");
@@ -3279,32 +3426,7 @@ function startWebCanvasLoop() {
     }
 
     if (webStreamState.showOverlay) {
-      const lines = getWebOverlayLines();
-      const bx = 44, by = canvas.height - 170, bw = canvas.width - 88, bh = 140;
-      ctx.fillStyle = "rgba(15, 23, 42, 0.90)";
-      ctx.strokeStyle = "#f59e0b";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(bx, by, bw, bh, 16);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = "#dc2626";
-      ctx.beginPath();
-      ctx.roundRect(bx + 18, by + 16, 86, 36, 8);
-      ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.font = "bold 20px sans-serif";
-      ctx.fillText("LIVE", bx + 38, by + 41);
-
-      ctx.font = "bold 30px sans-serif";
-      ctx.fillText(lines[0] || "", bx + 120, by + 44);
-      ctx.fillStyle = "#facc15";
-      ctx.font = "bold 24px sans-serif";
-      ctx.fillText(lines[1] || "", bx + 20, by + 88);
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "bold 20px sans-serif";
-      ctx.fillText(lines[2] || "", bx + 20, by + 122);
+      drawMatchScorebugCanvas(ctx, canvas);
     }
     webStreamState.animFrameId = requestAnimationFrame(drawFrame);
   };

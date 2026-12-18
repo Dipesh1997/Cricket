@@ -312,6 +312,16 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
     LaunchedEffect(activeMatch, currentInningsBalls, striker, nonStriker, bowler, isRtmpStreaming) {
         val m = activeMatch
         if (m != null && isRtmpStreaming) {
+            LiveStreamSessionManager.updateMatchScorebug(
+                buildMatchScorebugSnapshot(
+                    match = m,
+                    teams = teams,
+                    currentInningsBalls = currentInningsBalls,
+                    striker = striker,
+                    nonStriker = nonStriker,
+                    bowler = bowler
+                )
+            )
             LiveStreamSessionManager.updateOverlay(
                 buildMatchOverlayLines(
                     match = m,

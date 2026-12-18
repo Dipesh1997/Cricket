@@ -29,6 +29,39 @@ data class AuctionSoldSummary(
     val soldPriceText: String
 )
 
+data class ScorebugBall(
+    val label: String,
+    val kind: String // "WICKET", "FOUR", "SIX", "DOT", "RUN", "EXTRA"
+)
+
+data class MatchScorebugSnapshot(
+    val battingTeamName: String,
+    val battingTeamShort: String,
+    val bowlingTeamName: String,
+    val bowlingTeamShort: String,
+    val runs: Int,
+    val wickets: Int,
+    val oversStr: String,
+    val totalOvers: Int,
+    val currentInnings: Int,
+    val targetRuns: Int,
+    val needRuns: Int,
+    val ballsRemaining: Int,
+    val firstInningsSummary: String,
+    val crr: String,
+    val strikerName: String,
+    val strikerRuns: Int,
+    val strikerBalls: Int,
+    val nonStrikerName: String,
+    val nonStrikerRuns: Int,
+    val nonStrikerBalls: Int,
+    val overNumberDisplay: Int,
+    val thisOverBalls: List<ScorebugBall>,
+    val bowlerName: String,
+    val bowlerFigures: String,
+    val bowlerEcon: String
+)
+
 data class AuctionBroadcastSnapshot(
     val tournamentName: String,
     val playerName: String,
@@ -56,6 +89,7 @@ object LiveStreamSessionManager {
     private var monitorJob: Job? = null
     private var overlayFilter: ImageObjectFilterRender? = null
     private var lastOverlayLines: List<String> = emptyList()
+    private var lastMatchScorebug: MatchScorebugSnapshot? = null
     private var showOverlay: Boolean = true
 
     private val _isAuctionBroadcastActive = MutableStateFlow(false)
@@ -619,21 +653,254 @@ object LiveStreamSessionManager {
         applyOverlayToCamera(cam)
     }
 
+    fun updateMatchScorebug(snapshot: MatchScorebugSnapshot, visible: Boolean = showOverlay) {
+        lastMatchScorebug = snapshot
+        showOverlay = visible
+        val cam = rtmpCamera ?: return
+        applyOverlayToCamera(cam)
+    }
+
     private fun applyOverlayToCamera(cam: RtmpCamera2) {
         runCatching {
             val filter = overlayFilter ?: ImageObjectFilterRender().also {
                 overlayFilter = it
                 cam.glInterface.setFilter(it)
             }
-            val bmp = if (showOverlay && lastOverlayLines.isNotEmpty()) {
-                buildBroadcastOverlayBitmap(lastOverlayLines)
+            val matchBug = lastMatchScorebug
+            if (showOverlay && matchBug != null) {
+                filter.setImage(buildMatchScorebugBitmap(matchBug))
+                filter.setScale(98f, 30f)
+                filter.setPosition(TranslateTo.BOTTOM)
             } else {
-                Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                val bmp = if (showOverlay && lastOverlayLines.isNotEmpty()) {
+                    buildBroadcastOverlayBitmap(lastOverlayLines)
+                } else {
+                    Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                }
+                filter.setImage(bmp)
+                filter.setScale(92f, 17f)
+                filter.setPosition(TranslateTo.BOTTOM)
             }
-            filter.setImage(bmp)
-            filter.setScale(92f, 17f)
-            filter.setPosition(TranslateTo.BOTTOM)
         }
+    }
+
+    private fun buildMatchScorebugBitmap(s: MatchScorebugSnapshot): Bitmap {
+        val w = 1280
+        val h = 340
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val boldItalic = Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
+
+        // Outer broadcast container (dark maroon/charcoal)
+        val outerBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(242, 22, 12, 18)
+        }
+        val outerBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(75, 42, 54)
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+        }
+        canvas.drawRoundRect(RectF(6f, 6f, w - 6f, h - 6f), 16f, 16f, outerBg)
+        canvas.drawRoundRect(RectF(6f, 6f, w - 6f, h - 6f), 16f, 16f, outerBorder)
+
+        // ---------------- ROW 1: BATSMEN (LEFT) + SCORE/TARGET (RIGHT) ----------------
+        val row1Divider = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(80, 45, 58)
+            strokeWidth = 2f
+        }
+        canvas.drawLine(14f, 134f, w - 14f, 134f, row1Divider)
+        canvas.drawLine(630f, 12f, 630f, 134f, row1Divider)
+
+        // Batting team pill
+        val batPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(29, 78, 216)
+        }
+        canvas.drawRoundRect(RectF(20f, 16f, 220f, 44f), 6f, 6f, batPillPaint)
+        val pillText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 18f
+            typeface = bold
+        }
+        canvas.drawText(s.battingTeamName.uppercase().take(16), 30f, 37f, pillText)
+
+        val subHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(203, 213, 225)
+            textSize = 16f
+            typeface = bold
+        }
+        canvas.drawText("BATTING  •  ${s.ballsRemaining} BALLS LEFT", 232f, 36f, subHeaderPaint)
+
+        // Striker & Non-Striker
+        val strikerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 28f
+            typeface = bold
+        }
+        val nonStrikerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(203, 213, 225)
+            textSize = 24f
+            typeface = bold
+        }
+        val batScorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 25f
+            typeface = bold
+            textAlign = Paint.Align.RIGHT
+        }
+        canvas.drawText("▸ ${s.strikerName.uppercase().take(18)}", 24f, 80f, strikerPaint)
+        canvas.drawText("${s.strikerRuns} (${s.strikerBalls})", 612f, 80f, batScorePaint)
+        canvas.drawText("  ${s.nonStrikerName.uppercase().take(18)}", 24f, 118f, nonStrikerPaint)
+        canvas.drawText("${s.nonStrikerRuns} (${s.nonStrikerBalls})", 612f, 118f, batScorePaint)
+
+        // Right header strip: Team A vs Team B
+        val bowlPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(190, 18, 60)
+        }
+        canvas.drawRoundRect(RectF(646f, 16f, 830f, 44f), 6f, 6f, batPillPaint)
+        canvas.drawText("${s.battingTeamShort} ${s.runs}/${s.wickets}", 656f, 37f, pillText)
+
+        val vsPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(250, 204, 21)
+            textSize = 15f
+            typeface = bold
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("VS", 856f, 36f, vsPaint)
+
+        canvas.drawRoundRect(RectF(882f, 16f, 1260f, 44f), 6f, 6f, bowlPillPaint)
+        val rightPillText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 17f
+            typeface = bold
+        }
+        canvas.drawText("${s.bowlingTeamName.uppercase().take(16)}  ${s.firstInningsSummary}", 894f, 37f, rightPillText)
+
+        // Big Score (22/0)
+        val bigScorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 54f
+            typeface = bold
+        }
+        canvas.drawText("${s.runs}/${s.wickets}", 648f, 102f, bigScorePaint)
+
+        // Target / CRR info on far right
+        val targetLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(248, 113, 113)
+            textSize = 16f
+            typeface = bold
+            textAlign = Paint.Align.RIGHT
+        }
+        val targetBigPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(250, 204, 21)
+            textSize = 30f
+            typeface = bold
+            textAlign = Paint.Align.RIGHT
+        }
+        val ovRightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(203, 213, 225)
+            textSize = 18f
+            typeface = bold
+            textAlign = Paint.Align.RIGHT
+        }
+        if (s.currentInnings == 2) {
+            canvas.drawText("TARGET ${s.targetRuns} RUNS", 1256f, 68f, targetLabelPaint)
+            canvas.drawText("NEED ${s.needRuns} IN ${s.ballsRemaining}B", 1256f, 100f, targetBigPaint)
+        } else {
+            canvas.drawText("1ST INNINGS • CRR ${s.crr}", 1256f, 68f, targetLabelPaint)
+            canvas.drawText("OV ${s.oversStr}/${s.totalOvers}.0", 1256f, 102f, targetBigPaint)
+        }
+        canvas.drawText("OVERS: ${s.oversStr}/${s.totalOvers}.0  •  CRR: ${s.crr}", 1256f, 126f, ovRightPaint)
+
+        // ---------------- ROW 2: ONGOING OVER & 6 NUMBERED BALL CIRCLES ----------------
+        val overHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(250, 204, 21)
+            textSize = 20f
+            typeface = bold
+        }
+        canvas.drawText("OVER ${s.overNumberDisplay}", 24f, 162f, overHeaderPaint)
+        canvas.drawText("${s.runs}/${s.wickets} SCORE", 280f, 162f, subHeaderPaint)
+        canvas.drawText("${s.oversStr} OVERS", 560f, 162f, subHeaderPaint)
+        canvas.drawText("${s.ballsRemaining} BALLS REM", 820f, 162f, subHeaderPaint)
+
+        canvas.drawRoundRect(RectF(1080f, 140f, 1260f, 168f), 6f, 6f, bowlPillPaint)
+        canvas.drawText(s.bowlingTeamShort.uppercase().take(12), 1094f, 160f, pillText)
+
+        val circleRadius = 28f
+        val startX = 210f
+        val gap = 170f
+        val cy = 212f
+        val circleNumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(148, 163, 184)
+            textSize = 18f
+            typeface = bold
+            textAlign = Paint.Align.CENTER
+        }
+        val ballTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 24f
+            typeface = bold
+            textAlign = Paint.Align.CENTER
+        }
+        val ballsToDraw = s.thisOverBalls.takeLast(6)
+        for (i in 0 until 6) {
+            val cx = startX + i * gap
+            val b = ballsToDraw.getOrNull(i)
+            val fillCol = when (b?.kind) {
+                "WICKET" -> android.graphics.Color.rgb(220, 38, 38)
+                "FOUR" -> android.graphics.Color.rgb(37, 99, 235)
+                "SIX" -> android.graphics.Color.rgb(217, 119, 6)
+                "EXTRA" -> android.graphics.Color.rgb(147, 51, 234)
+                "RUN" -> android.graphics.Color.rgb(100, 116, 139)
+                "DOT" -> android.graphics.Color.rgb(51, 65, 85)
+                else -> android.graphics.Color.rgb(30, 41, 59)
+            }
+            val cPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillCol }
+            val cBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.rgb(148, 163, 184)
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+            }
+            canvas.drawCircle(cx, cy, circleRadius, cPaint)
+            canvas.drawCircle(cx, cy, circleRadius, cBorder)
+            canvas.drawText(b?.label ?: "", cx, cy + 8f, ballTextPaint)
+            canvas.drawText("${i + 1}", cx, cy + 50f, circleNumPaint)
+        }
+
+        // ---------------- ROW 3: BOWLER FIGURES, ECON & BOWLER NAME ----------------
+        canvas.drawLine(14f, 272f, w - 14f, 272f, row1Divider)
+        val figLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(148, 163, 184)
+            textSize = 15f
+            typeface = bold
+        }
+        val figValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 26f
+            typeface = bold
+        }
+        canvas.drawText("FIGURES", 28f, 294f, figLabelPaint)
+        canvas.drawText(s.bowlerFigures, 28f, 324f, figValPaint)
+
+        canvas.drawText("ECON", 180f, 294f, figLabelPaint)
+        canvas.drawText(s.bowlerEcon, 180f, 324f, figValPaint)
+
+        val bowlerLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(250, 204, 21)
+            textSize = 16f
+            typeface = bold
+            textAlign = Paint.Align.RIGHT
+        }
+        val bowlerNamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 32f
+            typeface = boldItalic
+            textAlign = Paint.Align.RIGHT
+        }
+        canvas.drawText("BOWLER", 1252f, 294f, bowlerLabelPaint)
+        canvas.drawText(s.bowlerName.uppercase().take(22), 1252f, 326f, bowlerNamePaint)
+
+        return bmp
     }
 
     private fun buildBroadcastOverlayBitmap(lines: List<String>): Bitmap {

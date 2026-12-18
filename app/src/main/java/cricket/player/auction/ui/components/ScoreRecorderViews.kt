@@ -1477,83 +1477,220 @@ fun BroadcastScoreOverlayBar(
     bowler: Player?,
     currentInningsBalls: List<BallRecord>,
     thisOverBalls: List<BallRecord>,
+    bowlingTeamShort: String = "BOWL",
+    firstInningsSummary: String = "",
     modifier: Modifier = Modifier
 ) {
+    val sRuns = striker?.let { s -> currentInningsBalls.filter { it.strikerId == s.id }.sumOf { it.runsScored } } ?: 0
+    val sBalls = striker?.let { s -> currentInningsBalls.filter { it.strikerId == s.id && it.extraType != ExtraType.WIDE }.size } ?: 0
+    val nsRuns = nonStriker?.let { ns -> currentInningsBalls.filter { it.strikerId == ns.id }.sumOf { it.runsScored } } ?: 0
+    val nsBalls = nonStriker?.let { ns -> currentInningsBalls.filter { it.strikerId == ns.id && it.extraType != ExtraType.WIDE }.size } ?: 0
+
+    val bowlerBallsList = bowler?.let { bw -> currentInningsBalls.filter { it.bowlerId == bw.id } } ?: emptyList()
+    val bowlerRuns = bowlerBallsList.sumOf { it.runsScored }
+    val bowlerWkts = bowlerBallsList.count { it.isWicket }
+    val bowlerLegal = bowlerBallsList.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
+    val bowlerEcon = if (bowlerLegal > 0) String.format(java.util.Locale.US, "%.2f", bowlerRuns * 6.0 / bowlerLegal) else "0.00"
+    val activeLegal = currentInningsBalls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
+    val overDisplay = (activeLegal / 6) + 1
+    val crr = if (activeLegal > 0) String.format(java.util.Locale.US, "%.2f", runs * 6.0 / activeLegal) else "0.00"
+
     Surface(
-        color = Color(0xE60A192F),
+        color = Color(0xF0160C12),
         shape = RoundedCornerShape(10.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, IplGold.copy(alpha = 0.7f)),
+        border = androidx.compose.foundation.BorderStroke(1.2.dp, Color(0xFF4B2A36)),
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
+            // ROW 1: Batsmen (Left) + Big Score & Target/Overs (Right)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Surface(color = Color(0xFF1D4ED8), shape = RoundedCornerShape(4.dp)) {
+                            Text(
+                                text = battingTeamShort.uppercase(),
+                                color = Color.White,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 9.sp,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                        Text(
+                            text = "$ballsRemaining BALLS LEFT",
+                            color = Color(0xFFCBD5E1),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 8.sp,
+                            maxLines = 1
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            text = "▸ ${(striker?.name ?: "Striker").uppercase()}",
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "$sRuns ($sBalls)",
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            text = "  ${(nonStriker?.name ?: "Non-Striker").uppercase()}",
+                            color = Color(0xFFCBD5E1),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "$nsRuns ($nsBalls)",
+                            color = Color(0xFFCBD5E1),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(0.95f),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "$runs/$wickets",
+                            color = Color.White,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 20.sp
+                        )
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = if (currentInnings == 2) "TARGET $targetRuns" else "CRR $crr",
+                                color = Color(0xFFF87171),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 8.sp
+                            )
+                            Text(
+                                text = if (currentInnings == 2) "NEED $needRuns (${ballsRemaining}B)" else "OV $oversStr/$totalOvers.0",
+                                color = IplGold,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (firstInningsSummary.isNotBlank()) "$bowlingTeamShort $firstInningsSummary • OV $oversStr/$totalOvers" else "OV $oversStr/$totalOvers.0 • CRR $crr",
+                        color = Color(0xFFCBD5E1),
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            HorizontalDivider(color = Color(0xFF502D3A), thickness = 1.dp)
+
+            // ROW 2: Ongoing Over Header + 6 Numbered Circular Ball Badges
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(color = Color(0xFFE53935), shape = RoundedCornerShape(4.dp)) {
-                        Text("LIVE", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
-                    }
+                Text("OVER $overDisplay", color = IplGold, fontWeight = FontWeight.Black, fontSize = 9.sp)
+                Text("$runs/$wickets SCORE • $oversStr OV", color = Color(0xFFCBD5E1), fontWeight = FontWeight.Bold, fontSize = 8.sp)
+                Surface(color = Color(0xFFBE123C), shape = RoundedCornerShape(4.dp)) {
                     Text(
-                        text = "$battingTeamShort $runs/$wickets",
+                        text = bowlingTeamShort.uppercase(),
                         color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp
-                    )
-                    Text(
-                        text = "($oversStr/$totalOvers)",
-                        color = IplGold,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp
+                        fontWeight = FontWeight.Black,
+                        fontSize = 8.sp,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                     )
                 }
-                Text(
-                    text = if (currentInnings == 2) "T:$targetRuns • Need $needRuns in $ballsRemaining b" else "1st Innings",
-                    color = NeonBlue,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp
-                )
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val overBalls = thisOverBalls.takeLast(6)
+                for (i in 0 until 6) {
+                    val b = overBalls.getOrNull(i)
+                    val lbl = when {
+                        b == null -> ""
+                        b.isWicket -> "W"
+                        b.extraType != ExtraType.NONE -> "${b.runsScored}${b.extraType.name.take(1)}"
+                        b.runsScored == 0 -> "•"
+                        else -> "${b.runsScored}"
+                    }
+                    val bg = when {
+                        b == null -> Color(0xFF1E293B)
+                        b.isWicket -> Color(0xFFDC2626)
+                        b.runsScored == 4 -> Color(0xFF2563EB)
+                        b.runsScored == 6 -> Color(0xFFD97706)
+                        b.extraType != ExtraType.NONE -> Color(0xFF9333EA)
+                        b.runsScored == 0 -> Color(0xFF334155)
+                        else -> Color(0xFF64748B)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(bg)
+                                .border(1.dp, Color(0xFF94A3B8), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(lbl, color = Color.White, fontWeight = FontWeight.Black, fontSize = 10.sp)
+                        }
+                        Text("${i + 1}", color = Color(0xFF94A3B8), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            HorizontalDivider(color = Color(0xFF502D3A), thickness = 1.dp)
+
+            // ROW 3: Bowler Figures, Economy & Name
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val sRuns = striker?.let { s -> currentInningsBalls.filter { it.strikerId == s.id }.sumOf { it.runsScored } } ?: 0
-                val sBalls = striker?.let { s -> currentInningsBalls.filter { it.strikerId == s.id && it.extraType != ExtraType.WIDE }.size } ?: 0
-                val nsRuns = nonStriker?.let { ns -> currentInningsBalls.filter { it.strikerId == ns.id }.sumOf { it.runsScored } } ?: 0
-                val nsBalls = nonStriker?.let { ns -> currentInningsBalls.filter { it.strikerId == ns.id && it.extraType != ExtraType.WIDE }.size } ?: 0
-
-                Text(
-                    text = "${striker?.name?.take(10) ?: "-"}* $sRuns($sBalls)  |  ${nonStriker?.name?.take(10) ?: "-"} $nsRuns($nsBalls)",
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    items(thisOverBalls.takeLast(6)) { b ->
-                        val lbl = if (b.isWicket) "W" else if (b.extraType != ExtraType.NONE) "${b.runsScored}${b.extraType.name.take(1)}" else "${b.runsScored}"
-                        val bg = when {
-                            b.isWicket -> UnsoldRed
-                            b.runsScored == 6 -> BidGreen
-                            b.runsScored == 4 -> Color(0xFF1976D2)
-                            else -> Color.White.copy(alpha = 0.22f)
-                        }
-                        Box(
-                            modifier = Modifier.size(18.dp).clip(CircleShape).background(bg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(lbl, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 8.sp)
-                        }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text("FIGURES", color = Color(0xFF94A3B8), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                        Text("$bowlerRuns-$bowlerWkts", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
                     }
+                    Column {
+                        Text("ECON", color = Color(0xFF94A3B8), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                        Text(bowlerEcon, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("BOWLER", color = IplGold, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = (bowler?.name ?: "BOWLER").uppercase(),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -2395,6 +2532,88 @@ fun RtmpBackgroundPreviewLayer(modifier: Modifier = Modifier) {
     )
 }
 
+fun buildMatchScorebugSnapshot(
+    match: Match,
+    teams: List<Team>,
+    currentInningsBalls: List<BallRecord>,
+    striker: Player?,
+    nonStriker: Player?,
+    bowler: Player?
+): cricket.player.auction.data.remote.MatchScorebugSnapshot {
+    val teamA = teams.find { it.id == match.teamAId }
+    val teamB = teams.find { it.id == match.teamBId }
+    val currentInnings = match.currentInnings
+    val batTeam = if (currentInnings == 1) teamA else teamB
+    val bowlTeam = if (currentInnings == 1) teamB else teamA
+    val activeRuns = if (currentInnings == 1) match.teamARuns else match.teamBRuns
+    val activeWkts = if (currentInnings == 1) match.teamAWickets else match.teamBWickets
+    val activeLegal = currentInningsBalls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
+    val activeOvStr = "${activeLegal / 6}.${activeLegal % 6}"
+    val overIdx = activeLegal / 6
+    val thisOverBalls = currentInningsBalls.filter { it.overNumber == overIdx }
+    val target = match.teamARuns + 1
+    val need = (target - match.teamBRuns).coerceAtLeast(0)
+    val ballsRem = (match.totalOvers * 6 - activeLegal).coerceAtLeast(0)
+    val crr = if (activeLegal > 0) String.format(java.util.Locale.US, "%.2f", activeRuns * 6.0 / activeLegal) else "0.00"
+
+    val sRuns = striker?.let { s -> currentInningsBalls.filter { it.strikerId == s.id }.sumOf { it.runsScored } } ?: 0
+    val sBalls = striker?.let { s -> currentInningsBalls.filter { it.strikerId == s.id && it.extraType != ExtraType.WIDE }.size } ?: 0
+    val nsRuns = nonStriker?.let { ns -> currentInningsBalls.filter { it.strikerId == ns.id }.sumOf { it.runsScored } } ?: 0
+    val nsBalls = nonStriker?.let { ns -> currentInningsBalls.filter { it.strikerId == ns.id && it.extraType != ExtraType.WIDE }.size } ?: 0
+
+    val bowlerBallsList = bowler?.let { bw -> currentInningsBalls.filter { it.bowlerId == bw.id } } ?: emptyList()
+    val bowlerRuns = bowlerBallsList.sumOf { it.runsScored }
+    val bowlerWkts = bowlerBallsList.count { it.isWicket }
+    val bowlerLegal = bowlerBallsList.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
+    val bowlerEcon = if (bowlerLegal > 0) String.format(java.util.Locale.US, "%.2f", bowlerRuns * 6.0 / bowlerLegal) else "0.00"
+
+    val ballChips = thisOverBalls.takeLast(6).map { b ->
+        val lbl = when {
+            b.isWicket -> "W"
+            b.extraType != ExtraType.NONE -> "${b.runsScored}${b.extraType.name.take(1)}"
+            b.runsScored == 0 -> "•"
+            else -> "${b.runsScored}"
+        }
+        val kind = when {
+            b.isWicket -> "WICKET"
+            b.runsScored == 4 -> "FOUR"
+            b.runsScored == 6 -> "SIX"
+            b.extraType != ExtraType.NONE -> "EXTRA"
+            b.runsScored == 0 -> "DOT"
+            else -> "RUN"
+        }
+        cricket.player.auction.data.remote.ScorebugBall(lbl, kind)
+    }
+
+    return cricket.player.auction.data.remote.MatchScorebugSnapshot(
+        battingTeamName = batTeam?.name ?: batTeam?.shortCode ?: "BATTING",
+        battingTeamShort = batTeam?.shortCode ?: "BAT",
+        bowlingTeamName = bowlTeam?.name ?: bowlTeam?.shortCode ?: "BOWLING",
+        bowlingTeamShort = bowlTeam?.shortCode ?: "BOWL",
+        runs = activeRuns,
+        wickets = activeWkts,
+        oversStr = activeOvStr,
+        totalOvers = match.totalOvers,
+        currentInnings = currentInnings,
+        targetRuns = target,
+        needRuns = need,
+        ballsRemaining = ballsRem,
+        firstInningsSummary = if (currentInnings == 2) "${match.teamARuns}/${match.teamAWickets}" else "",
+        crr = crr,
+        strikerName = striker?.name ?: "Striker",
+        strikerRuns = sRuns,
+        strikerBalls = sBalls,
+        nonStrikerName = nonStriker?.name ?: "Non-Striker",
+        nonStrikerRuns = nsRuns,
+        nonStrikerBalls = nsBalls,
+        overNumberDisplay = overIdx + 1,
+        thisOverBalls = ballChips,
+        bowlerName = bowler?.name ?: "Bowler",
+        bowlerFigures = "$bowlerRuns-$bowlerWkts",
+        bowlerEcon = bowlerEcon
+    )
+}
+
 fun buildMatchOverlayLines(
     match: Match,
     teams: List<Team>,
@@ -2891,6 +3110,14 @@ fun CameraLiveBroadcastOverlayDialog(
         })
     }
 
+    val bowlTeam = if (currentInnings == 1) teamB else teamA
+    val scorebugSnapshot = remember(match, teams, currentInningsBalls, striker, nonStriker, bowler) {
+        buildMatchScorebugSnapshot(match, teams, currentInningsBalls, striker, nonStriker, bowler)
+    }
+    LaunchedEffect(scorebugSnapshot) {
+        LiveStreamSessionManager.updateMatchScorebug(scorebugSnapshot)
+    }
+
     PrismYouTubeLiveStreamerDialog(
         viewModel = viewModel,
         streamTitle = "Live Cricket: ${teamA?.shortCode ?: "Team A"} vs ${teamB?.shortCode ?: "Team B"}",
@@ -2913,6 +3140,8 @@ fun CameraLiveBroadcastOverlayDialog(
                 bowler = bowler,
                 currentInningsBalls = currentInningsBalls,
                 thisOverBalls = thisOverBalls,
+                bowlingTeamShort = bowlTeam?.shortCode ?: "BOWL",
+                firstInningsSummary = if (currentInnings == 2) "${match.teamARuns}/${match.teamAWickets}" else "",
                 modifier = Modifier.fillMaxWidth()
             )
         },
