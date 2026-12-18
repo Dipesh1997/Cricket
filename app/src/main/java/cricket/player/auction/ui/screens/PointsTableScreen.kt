@@ -44,6 +44,7 @@ fun PointsTableScreen(viewModel: AuctionViewModel) {
     val themeAccent = if (isDarkTheme) IplGold else LightPitchPrimary
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         containerColor = screenBg
     ) { innerPadding ->
         val emptyScrollState = rememberScrollState()

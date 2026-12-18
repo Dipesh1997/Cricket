@@ -78,6 +78,7 @@ fun TeamsScreen(viewModel: AuctionViewModel) {
     var playerToReAuction by remember { mutableStateOf<Player?>(null) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
             if (isAdmin) {
                 FloatingActionButton(

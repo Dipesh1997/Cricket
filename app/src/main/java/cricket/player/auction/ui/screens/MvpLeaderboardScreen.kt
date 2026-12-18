@@ -52,6 +52,7 @@ fun MvpLeaderboardScreen(viewModel: AuctionViewModel) {
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         containerColor = screenBg
     ) { innerPadding ->
         val emptyScrollState = rememberScrollState()

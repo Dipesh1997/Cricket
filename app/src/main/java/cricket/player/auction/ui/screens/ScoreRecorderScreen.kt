@@ -341,6 +341,7 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         containerColor = screenBg
     ) { innerPadding ->
         Box(

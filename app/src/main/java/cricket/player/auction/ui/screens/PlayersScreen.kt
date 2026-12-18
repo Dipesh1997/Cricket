@@ -85,6 +85,7 @@ fun PlayersScreen(viewModel: AuctionViewModel) {
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         floatingActionButton = {
             if (isAdmin) {
                 FloatingActionButton(
@@ -113,10 +114,10 @@ fun PlayersScreen(viewModel: AuctionViewModel) {
                     if (filteredPlayers.isEmpty()) {
                         Modifier
                             .verticalScroll(emptyScrollState)
-                            .padding(16.dp)
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
                             .padding(bottom = 120.dp)
                     } else {
-                        Modifier.padding(16.dp)
+                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                     }
                 )
         ) {
@@ -367,134 +368,148 @@ fun PlayersScreen(viewModel: AuctionViewModel) {
                         border = if (isActive) androidx.compose.foundation.BorderStroke(2.dp, themeAccent) else null,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { if (!isSpectator) editingPhotoPlayer = player }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                DriveImage(
-                                    url = player.imageUrl,
-                                    contentDescription = player.name,
-                                    modifier = Modifier.fillMaxSize(),
-                                    fallbackIcon = getPlayerPlaceholderIcon(player.id, player.name)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = player.name,
-                                    color = textMain,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${player.role.label} • ${player.country}",
-                                    color = textSub,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Box(
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { if (!isSpectator) editingPhotoPlayer = player }
                                 ) {
-                                    StatChip(
-                                        text = "Base: ${player.basePrice.formatIplCurrency()}",
-                                        backgroundColor = surfaceBg,
-                                        textColor = textSub
+                                    DriveImage(
+                                        url = player.imageUrl,
+                                        contentDescription = player.name,
+                                        modifier = Modifier.fillMaxSize(),
+                                        fallbackIcon = getPlayerPlaceholderIcon(player.id, player.name)
                                     )
-                                    if (player.status == PlayerStatus.SOLD && soldTeam != null) {
-                                        StatChip(
-                                            text = "SOLD to ${soldTeam.shortCode}",
-                                            backgroundColor = BidGreen.copy(alpha = 0.2f),
-                                            textColor = BidGreen
-                                        )
-                                    } else if (player.status == PlayerStatus.UNSOLD) {
-                                        StatChip(
-                                            text = "UNSOLD",
-                                            backgroundColor = UnsoldRed.copy(alpha = 0.2f),
-                                            textColor = UnsoldRed
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = player.name,
+                                        color = textMain,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${player.role.label} • ${player.country}",
+                                        color = textSub,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                if (isAdmin) {
+                                    IconButton(
+                                        onClick = { editingPlayer = player },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = "Edit Player",
+                                            tint = themeAccent,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
-
-                                    if (isAdmin && player.status == PlayerStatus.UP_NEXT) {
-                                        FilterChip(
-                                            selected = player.isFixedSet,
-                                            onClick = {
-                                                val newFixed = !player.isFixedSet
-                                                viewModel.togglePlayerFixedSet(player.id, newFixed)
-                                                val tourneyTeams = teams.filter { it.tournamentId == activeTournament?.id }
-                                                val currentFixed = players.count {
-                                                    it.tournamentId == activeTournament?.id && it.status == PlayerStatus.UP_NEXT && (if (it.id == player.id) newFixed else it.isFixedSet)
-                                                }
-                                                val tCount = tourneyTeams.size
-                                                if (tCount > 0) {
-                                                    if (currentFixed >= tCount && currentFixed % tCount == 0) {
-                                                        Toast.makeText(context, "⭐ Fixed Set complete: $currentFixed players (${currentFixed / tCount} round for $tCount teams)!", Toast.LENGTH_SHORT).show()
-                                                    } else {
-                                                        val target = if (currentFixed < tCount) tCount else ((currentFixed / tCount) + 1) * tCount
-                                                        val needed = target - currentFixed
-                                                        Toast.makeText(context, "⭐ Fixed Set: $currentFixed players. Add $needed more for $tCount teams multiple ($target)!", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                            },
-                                            label = { Text(if (player.isFixedSet) "⭐ Fixed Set" else "+ Fix Set", fontSize = 10.sp) },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = themeAccent,
-                                                selectedLabelColor = Color.Black,
-                                                containerColor = surfaceBg,
-                                                labelColor = textMain
+                                    IconButton(
+                                        onClick = { deletingPlayer = player },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = "Delete Player",
+                                            tint = UnsoldRed,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    if (player.status != PlayerStatus.SOLD) {
+                                        IconButton(
+                                            onClick = { viewModel.selectActivePlayer(player.id) },
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Gavel,
+                                                contentDescription = "Bring to Stage",
+                                                tint = if (isActive) themeAccent else textSub,
+                                                modifier = Modifier.size(18.dp)
                                             )
-                                        )
+                                        }
                                     }
                                 }
                             }
 
-                            // Edit Player Details Icon Button
-                            if (isAdmin) {
-                                IconButton(onClick = { editingPlayer = player }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = "Edit Player",
-                                        tint = themeAccent,
-                                        modifier = Modifier.size(20.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                StatChip(
+                                    text = "Base: ${player.basePrice.formatIplCurrency()}",
+                                    backgroundColor = surfaceBg,
+                                    textColor = textSub
+                                )
+                                if (player.status == PlayerStatus.SOLD && soldTeam != null) {
+                                    StatChip(
+                                        text = "SOLD to ${soldTeam.shortCode}",
+                                        backgroundColor = BidGreen.copy(alpha = 0.2f),
+                                        textColor = BidGreen
+                                    )
+                                } else if (player.status == PlayerStatus.UNSOLD) {
+                                    StatChip(
+                                        text = "UNSOLD",
+                                        backgroundColor = UnsoldRed.copy(alpha = 0.2f),
+                                        textColor = UnsoldRed
                                     )
                                 }
-                            }
 
-                            // Delete Player Icon Button
-                            if (isAdmin) {
-                                IconButton(onClick = { deletingPlayer = player }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "Delete Player",
-                                        tint = UnsoldRed,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-
-                            // Action Button: Set for Live Bidding
-                            if (isAdmin && player.status != PlayerStatus.SOLD) {
-                                IconButton(onClick = { viewModel.selectActivePlayer(player.id) }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Gavel,
-                                        contentDescription = "Bring to Stage",
-                                        tint = if (isActive) themeAccent else textSub,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                                if (isAdmin && player.status == PlayerStatus.UP_NEXT) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    Surface(
+                                        onClick = {
+                                            val newFixed = !player.isFixedSet
+                                            viewModel.togglePlayerFixedSet(player.id, newFixed)
+                                            val tourneyTeams = teams.filter { it.tournamentId == activeTournament?.id }
+                                            val currentFixed = players.count {
+                                                it.tournamentId == activeTournament?.id && it.status == PlayerStatus.UP_NEXT && (if (it.id == player.id) newFixed else it.isFixedSet)
+                                            }
+                                            val tCount = tourneyTeams.size
+                                            if (tCount > 0) {
+                                                if (currentFixed >= tCount && currentFixed % tCount == 0) {
+                                                    Toast.makeText(context, "⭐ Fixed Set complete: $currentFixed players (${currentFixed / tCount} round for $tCount teams)!", Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    val target = if (currentFixed < tCount) tCount else ((currentFixed / tCount) + 1) * tCount
+                                                    val needed = target - currentFixed
+                                                    Toast.makeText(context, "⭐ Fixed Set: $currentFixed players. Add $needed more for $tCount teams multiple ($target)!", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        },
+                                        color = if (player.isFixedSet) themeAccent else surfaceBg,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, themeAccent.copy(alpha = 0.6f))
+                                    ) {
+                                        Text(
+                                            text = if (player.isFixedSet) "⭐ Fixed Set" else "+ Fix Set",
+                                            color = if (player.isFixedSet) Color.Black else textMain,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
