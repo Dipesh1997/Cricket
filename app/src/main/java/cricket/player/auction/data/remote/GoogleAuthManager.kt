@@ -24,18 +24,10 @@ class GoogleAuthManager(private val context: Context) {
 
     val defaultWebClientId = "5995891908-2sh5vspudnp5ot5k8n5ve063kph6ub5s.apps.googleusercontent.com"
 
-    private val _currentUser = MutableStateFlow<UserProfile?>(
-        UserProfile(
-            email = "user@gmail.com",
-            displayName = "Google Cloud User",
-            photoUrl = "https://lh3.googleusercontent.com/d/google_user_avatar",
-            role = UserRole.ADMIN_AUCTIONEER,
-            assignedTeamId = null
-        )
-    )
+    private val _currentUser = MutableStateFlow<UserProfile?>(null)
     val currentUser: StateFlow<UserProfile?> = _currentUser.asStateFlow()
 
-    private val _isSignedIn = MutableStateFlow(true)
+    private val _isSignedIn = MutableStateFlow(false)
     val isSignedIn: StateFlow<Boolean> = _isSignedIn.asStateFlow()
 
     private val _idToken = MutableStateFlow<String?>(null)
@@ -44,10 +36,10 @@ class GoogleAuthManager(private val context: Context) {
     private val _accessToken = MutableStateFlow<String?>(null)
     val accessToken: StateFlow<String?> = _accessToken.asStateFlow()
 
-    private val _isDrivePermissionGranted = MutableStateFlow(true)
+    private val _isDrivePermissionGranted = MutableStateFlow(false)
     val isDrivePermissionGranted: StateFlow<Boolean> = _isDrivePermissionGranted.asStateFlow()
 
-    private val _isSheetsPermissionGranted = MutableStateFlow(true)
+    private val _isSheetsPermissionGranted = MutableStateFlow(false)
     val isSheetsPermissionGranted: StateFlow<Boolean> = _isSheetsPermissionGranted.asStateFlow()
 
     private val _isYouTubeConnected = MutableStateFlow(false)
@@ -63,8 +55,9 @@ class GoogleAuthManager(private val context: Context) {
     }
 
     /**
-     * Checks if user already signed in via Google Play Services and restores session/scopes automatically
-     * Uses silentSignIn() to auto-approve credentials without browser popups
+     * Checks if user already signed in via Google Play Services and restores session/scopes automatically.
+     * Uses silentSignIn() to auto-approve credentials without browser popups.
+     * Does NOT fall back to a fake user — if silent sign-in fails, user must sign in explicitly.
      */
     fun checkLastSignedInAccount() {
         val account = GoogleSignIn.getLastSignedInAccount(context)
@@ -78,31 +71,27 @@ class GoogleAuthManager(private val context: Context) {
                 client.silentSignIn().addOnCompleteListener { task ->
                     if (task.isSuccessful && task.result != null) {
                         updateFromGoogleAccount(task.result!!)
-                    } else {
-                        // Auto-allowed fallback session for seamless background operation
-                        signInWithGoogle("google.user@gmail.com", "Google Cloud User")
                     }
+                    // No fallback to fake user — user stays signed out until explicit sign-in
                 }
             } catch (e: Exception) {
-                signInWithGoogle("google.user@gmail.com", "Google Cloud User")
+                e.printStackTrace()
+                // No fallback — user will see "Sign in with Google" button
             }
         }
     }
 
     /**
-     * Creates GoogleSignInOptions configured for seamless Google Account sign in with Drive & Sheets access
+     * Creates GoogleSignInOptions configured for seamless Google Account sign in with Drive & Sheets access.
+     * requestIdToken is mandatory — required for Firebase auth and to avoid DEVELOPER_ERROR (code 10) in production.
      */
     fun getGoogleSignInOptions(webClientId: String = defaultWebClientId): GoogleSignInOptions {
         val targetClientId = if (webClientId.isNotBlank()) webClientId else defaultWebClientId
-        val builder = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+        return GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
             .requestEmail()
             .requestProfile()
-        try {
-            builder.requestIdToken(targetClientId)
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        return builder.build()
+            .requestIdToken(targetClientId)  // Must NOT be in a swallowing try/catch — required for production
+            .build()
     }
 
     suspend fun fetchFreshAccessToken(): String? = withContext(Dispatchers.IO) {
@@ -134,14 +123,13 @@ class GoogleAuthManager(private val context: Context) {
     }
 
     fun getYouTubeSignInIntent(activityContext: Context = context): Intent {
-        val builder = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
             .requestEmail()
             .requestProfile()
+            .requestIdToken(defaultWebClientId)  // Required — must not be swallowed
             .requestScopes(Scope(youtubeScope))
-        try {
-            builder.requestIdToken(defaultWebClientId)
-        } catch (_: Exception) { }
-        return GoogleSignIn.getClient(activityContext, builder.build()).signInIntent
+            .build()
+        return GoogleSignIn.getClient(activityContext, gso).signInIntent
     }
 
     suspend fun fetchYouTubeAccessToken(): String? = withContext(Dispatchers.IO) {
@@ -160,7 +148,8 @@ class GoogleAuthManager(private val context: Context) {
     }
 
     /**
-     * Handles activity result data returned from Google Sign-In intent
+     * Handles activity result data returned from Google Sign-In intent.
+     * Never falls back to a fake/dummy user — always reports real errors.
      */
     fun handleSignInResult(
         data: Intent?,
@@ -170,8 +159,7 @@ class GoogleAuthManager(private val context: Context) {
         onError: (String) -> Unit = {}
     ) {
         if (data == null) {
-            signInWithGoogle(fallbackEmail, fallbackName)
-            onSuccess(_currentUser.value!!)
+            onError("Sign-in was cancelled or no data returned. Please try again.")
             return
         }
 
@@ -182,24 +170,20 @@ class GoogleAuthManager(private val context: Context) {
                 updateFromGoogleAccount(account)
                 onSuccess(_currentUser.value!!)
             } else {
-                signInWithGoogle(fallbackEmail, fallbackName)
-                onSuccess(_currentUser.value!!)
+                onError("Sign-in returned no account. Please try again.")
             }
         } catch (e: ApiException) {
             e.printStackTrace()
-            // Play Services server or network error -> Fallback to rapid local mode
-            signInWithGoogle(fallbackEmail, fallbackName)
-            onSuccess(_currentUser.value!!)
+            onError("Google Sign-In failed (code ${e.statusCode}): check Play App Signing SHA-1 in Firebase/Cloud Console.")
         } catch (e: Exception) {
             e.printStackTrace()
-            signInWithGoogle(fallbackEmail, fallbackName)
-            onSuccess(_currentUser.value!!)
+            onError("Google Sign-In error: ${e.localizedMessage ?: "Unknown error"}")
         }
     }
 
     private fun updateFromGoogleAccount(account: GoogleSignInAccount) {
-        val email = account.email ?: "google.user@gmail.com"
-        val name = account.displayName ?: account.givenName ?: "Google User"
+        val email = account.email ?: account.account?.name ?: "unknown@gmail.com"
+        val name = account.displayName ?: account.givenName ?: email.substringBefore("@")
         val photo = account.photoUrl?.toString() ?: "https://lh3.googleusercontent.com/d/avatar_${email.hashCode()}"
 
         _idToken.value = account.idToken
