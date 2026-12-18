@@ -407,7 +407,8 @@ class FirebaseCricketRepository(
                         "maxSlots" to tourney.maxSlots,
                         "maxOverseas" to tourney.maxOverseas,
                         "createdAt" to tourney.createdAt,
-                        "creatorDeviceId" to if (tourney.creatorDeviceId.isNotBlank()) tourney.creatorDeviceId else deviceId
+                        "creatorDeviceId" to if (tourney.creatorDeviceId.isNotBlank()) tourney.creatorDeviceId else deviceId,
+                        "teamGroups" to tourney.teamGroups
                     )
                     tRef.child("info").setValue(infoMap)
 
@@ -479,7 +480,8 @@ class FirebaseCricketRepository(
                                 "isLastPlayerBattingAllowed" to match.isLastPlayerBattingAllowed,
                                 "tossWinnerTeamId" to (match.tossWinnerTeamId ?: ""),
                                 "electedTo" to (match.tossDecision ?: "BAT"),
-                                "matchTag" to match.matchTag
+                                "matchTag" to match.matchTag,
+                                "groupName" to match.groupName
                             )
                         }
                         tRef.child("matches").setValue(matchesMap)
@@ -662,6 +664,12 @@ class FirebaseCricketRepository(
         val creatorDeviceId = snap.child("creatorDeviceId").getValue(String::class.java)
             ?: snap.child("info").child("creatorDeviceId").getValue(String::class.java)
             ?: ""
+        val teamGroupsMap = mutableMapOf<String, String>()
+        for (g in snap.child("teamGroups").children) {
+            val k = g.key ?: continue
+            val v = g.getValue(String::class.java) ?: continue
+            teamGroupsMap[k] = v
+        }
 
         return Tournament(
             id = id,
@@ -673,7 +681,8 @@ class FirebaseCricketRepository(
             scorerInviteCode = scorerCode,
             spectatorInviteCode = spectatorCode,
             createdAt = createdAt,
-            creatorDeviceId = creatorDeviceId
+            creatorDeviceId = creatorDeviceId,
+            teamGroups = teamGroupsMap
         )
     }
 
@@ -757,6 +766,7 @@ class FirebaseCricketRepository(
         val winnerTeamId = snap.child("winnerTeamId").getValue(String::class.java)
         val resultSummary = snap.child("resultSummary").getValue(String::class.java) ?: ""
         val matchTag = snap.child("matchTag").getValue(String::class.java) ?: "LEAGUE"
+        val groupName = snap.child("groupName").getValue(String::class.java) ?: ""
 
         return Match(
             id = id,
@@ -775,7 +785,8 @@ class FirebaseCricketRepository(
             teamBOversBatted = teamBOvers,
             winnerTeamId = if (winnerTeamId.isNullOrBlank()) null else winnerTeamId,
             resultSummary = resultSummary,
-            matchTag = matchTag
+            matchTag = matchTag,
+            groupName = groupName
         )
     }
 

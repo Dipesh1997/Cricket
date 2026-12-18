@@ -135,6 +135,10 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
     var showManualOptionsModal by remember { mutableStateOf(false) }
     var showRetiredPlayerModal by remember { mutableStateOf(false) }
     var showPenaltyModal by remember { mutableStateOf(false) }
+    var showTeamGroupsModal by remember { mutableStateOf(false) }
+    var showRoundRobinModal by remember { mutableStateOf(false) }
+    var editingMatchDetails by remember { mutableStateOf<Match?>(null) }
+    var pendingTossMatchId by remember { mutableStateOf<String?>(null) }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -416,28 +420,52 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                         }
 
                         if (canScore) {
+                            OutlinedButton(
+                                onClick = { showTeamGroupsModal = true },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 6.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, (if (isDarkTheme) NeonBlue else LightPitchPrimary).copy(alpha = 0.6f))
+                            ) {
+                                Text("👥 Groups", color = if (isDarkTheme) NeonBlue else LightPitchPrimary, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (teams.size < 2) {
+                                        Toast.makeText(context, "⚠️ Create at least 2 teams first!", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        showRoundRobinModal = true
+                                    }
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 6.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, BidGreen.copy(alpha = 0.7f))
+                            ) {
+                                Text("📅 Schedule", color = BidGreen, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                            }
                             Button(
                                 onClick = { attemptCreateMatch() },
                                 colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = if (isDarkTheme) Color.Black else Color.White),
                                 shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                             ) {
-                                Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("New Match", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                                Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text("Match", fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, maxLines = 1, softWrap = false)
                             }
                         }
                     }
                 }
 
-                // Filter Tabs: All, Live, Completed
+                // Filter Tabs: All, Upcoming, Live, Recent
                 if (tourneyMatches.isNotEmpty()) {
-                    val liveCount = tourneyMatches.count { it.status != MatchStatus.COMPLETED }
+                    val upcomingCount = tourneyMatches.count { it.status == MatchStatus.SCHEDULED }
+                    val liveCount = tourneyMatches.count { it.status != MatchStatus.COMPLETED && it.status != MatchStatus.SCHEDULED }
                     val completedCount = tourneyMatches.count { it.status == MatchStatus.COMPLETED }
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
                             .padding(horizontal = 14.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -445,7 +473,7 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                         FilterChip(
                             selected = matchFilter == "ALL",
                             onClick = { matchFilter = "ALL" },
-                            label = { Text("All (${tourneyMatches.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                            label = { Text("All (${tourneyMatches.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = themeAccent,
                                 selectedLabelColor = if (isDarkTheme) Color.Black else Color.White,
@@ -454,9 +482,20 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                             )
                         )
                         FilterChip(
+                            selected = matchFilter == "UPCOMING",
+                            onClick = { matchFilter = "UPCOMING" },
+                            label = { Text("Upcoming ($upcomingCount) 📅", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = IplGold,
+                                selectedLabelColor = Color.Black,
+                                containerColor = surfaceBg,
+                                labelColor = textMain
+                            )
+                        )
+                        FilterChip(
                             selected = matchFilter == "LIVE",
                             onClick = { matchFilter = "LIVE" },
-                            label = { Text("Live ($liveCount) 🔴", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                            label = { Text("Live ($liveCount) 🔴", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = BidGreen,
                                 selectedLabelColor = Color.White,
@@ -467,7 +506,7 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                         FilterChip(
                             selected = matchFilter == "COMPLETED",
                             onClick = { matchFilter = "COMPLETED" },
-                            label = { Text("Completed ($completedCount) 🏆", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                            label = { Text("Recent ($completedCount) 🏆", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = if (isDarkTheme) NeonBlue else LightPitchPrimary,
                                 selectedLabelColor = Color.White,
@@ -535,7 +574,8 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                         }
                     } else {
                         val filteredList = when (matchFilter) {
-                            "LIVE" -> tourneyMatches.filter { it.status != MatchStatus.COMPLETED }
+                            "UPCOMING" -> tourneyMatches.filter { it.status == MatchStatus.SCHEDULED }
+                            "LIVE" -> tourneyMatches.filter { it.status != MatchStatus.COMPLETED && it.status != MatchStatus.SCHEDULED }
                             "COMPLETED" -> tourneyMatches.filter { it.status == MatchStatus.COMPLETED }
                             else -> tourneyMatches
                         }
@@ -549,7 +589,11 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Text(
-                                        text = if (matchFilter == "LIVE") "No Live Matches Right Now 🔴" else "No Completed Matches Yet 🏆",
+                                        text = when (matchFilter) {
+                                            "UPCOMING" -> "No Upcoming Matches Scheduled 📅"
+                                            "LIVE" -> "No Live Matches Right Now 🔴"
+                                            else -> "No Recent Completed Matches 🏆"
+                                        },
                                         color = textSub,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
@@ -557,7 +601,7 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                                 }
                             }
                         } else {
-                            items(filteredList) { m ->
+                            items(filteredList, key = { it.id }) { m ->
                                 val mEditable = viewModel.isMatchEditable(m)
                                 val tA = teams.find { it.id == m.teamAId }
                                 val tB = teams.find { it.id == m.teamBId }
@@ -572,18 +616,25 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                                     textSub = textSub,
                                     themeAccent = themeAccent,
                                     onEnterLiveClick = {
-                                        viewModel.selectActiveMatch(m.id)
-                                        strikerId = null
-                                        nonStrikerId = null
-                                        bowlerId = null
-                                        isViewingLiveMatch = true
+                                        if (m.status == MatchStatus.SCHEDULED && (tA == null || tB == null)) {
+                                            editingMatchDetails = m
+                                        } else {
+                                            viewModel.selectActiveMatch(m.id)
+                                            strikerId = null
+                                            nonStrikerId = null
+                                            bowlerId = null
+                                            isViewingLiveMatch = true
+                                        }
                                     },
                                     onScorecardClick = {
                                         selectedMatchForScorecard = m
                                     },
                                     onShareClick = {
                                         CricketShareHelper.shareMatchScorecard(context, m, tA, tB, ballRecords, players)
-                                    }
+                                    },
+                                    onEditClick = if (canScore) {
+                                        { editingMatchDetails = m }
+                                    } else null
                                 )
                             }
                         }
@@ -3120,49 +3171,448 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
         )
     }
 
+    // --- Team Groups Manager Dialog (Scorer Page) ---
+    if (showTeamGroupsModal && activeTournament != null) {
+        val tourney = activeTournament!!
+        var groupAssignments by remember(tourney.id) { mutableStateOf(tourney.teamGroups) }
+        var newGroupInput by remember { mutableStateOf("") }
+        val existingGroups = remember(groupAssignments) {
+            (listOf("Group A", "Group B") + groupAssignments.values.filter { it.isNotBlank() }).distinct()
+        }
+        var customGroups by remember { mutableStateOf(existingGroups) }
+
+        AlertDialog(
+            onDismissRequest = { showTeamGroupsModal = false },
+            title = { Text("👥 Tournament Team Groups", color = themeAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Organize teams into groups (e.g., Group A, Group B) for group-stage fixtures:", color = textSub, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = newGroupInput,
+                            onValueChange = { newGroupInput = it },
+                            placeholder = { Text("New group (e.g. Group C)", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                val g = newGroupInput.trim()
+                                if (g.isNotBlank() && g !in customGroups) {
+                                    customGroups = customGroups + g
+                                    newGroupInput = ""
+                                }
+                            },
+                            enabled = newGroupInput.isNotBlank(),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Text("+ Add", maxLines = 1, softWrap = false)
+                        }
+                    }
+                    teams.forEach { team ->
+                        val assigned = groupAssignments[team.id].orEmpty()
+                        Surface(
+                            color = surfaceBg,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("${team.shortCode} • ${team.name}", color = textMain, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        onClick = { groupAssignments = groupAssignments - team.id },
+                                        color = if (assigned.isBlank()) themeAccent else cardBg,
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "No Group",
+                                            color = if (assigned.isBlank()) Color.Black else textSub,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                    customGroups.forEach { grp ->
+                                        val sel = assigned == grp
+                                        Surface(
+                                            onClick = { groupAssignments = groupAssignments + (team.id to grp) },
+                                            color = if (sel) NeonBlue else cardBg,
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                text = grp,
+                                                color = if (sel) Color.Black else textMain,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateTournamentTeamGroups(tourney.id, groupAssignments)
+                        showTeamGroupsModal = false
+                        Toast.makeText(context, "✅ Team groups saved!", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = BidGreen, contentColor = Color.White)
+                ) {
+                    Text("SAVE GROUPS", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTeamGroupsModal = false }) { Text("Cancel", color = textSub) }
+            },
+            containerColor = cardBg
+        )
+    }
+
+    // --- Round-Robin Schedule Generator Dialog ---
+    if (showRoundRobinModal && activeTournament != null) {
+        val tourney = activeTournament!!
+        val hasGroups = tourney.teamGroups.isNotEmpty()
+        var useGroups by remember(tourney.id) { mutableStateOf(hasGroups) }
+        var rounds by remember { mutableStateOf(1) }
+        var oversStr by remember { mutableStateOf(matchOversInput.ifBlank { "5" }) }
+
+        val previewMatchCount = remember(teams, tourney.teamGroups, useGroups, rounds) {
+            val buckets = if (useGroups && tourney.teamGroups.isNotEmpty()) {
+                teams.groupBy { tourney.teamGroups[it.id].orEmpty().ifBlank { "Ungrouped" } }.values.filter { it.size >= 2 }
+            } else {
+                listOf(teams)
+            }
+            buckets.sumOf { grp ->
+                val n = grp.size
+                (n * (n - 1) / 2) * rounds
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { showRoundRobinModal = false },
+            title = { Text("📅 Auto-Generate Schedule", color = themeAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        color = NeonBlue.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, NeonBlue.copy(alpha = 0.4f))
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("ℹ️ How Rounds Work:", color = NeonBlue, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                            Text(
+                                text = "• Rounds = 1: Every team plays against every other team 1 time. For example, with 4 teams (T1, T2, T3, T4): T1 plays T2, T3 & T4; T2 plays T3 & T4; T3 plays T4 (6 matches total).\n• Rounds = 2: Every pair plays twice (home & away).",
+                                color = textMain,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp
+                            )
+                        }
+                    }
+
+                    if (hasGroups) {
+                        Text("Schedule Mode:", color = textSub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = { useGroups = true },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (useGroups) themeAccent else surfaceBg,
+                                    contentColor = if (useGroups) Color.Black else textMain
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("By Groups", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                            }
+                            Button(
+                                onClick = { useGroups = false },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (!useGroups) themeAccent else surfaceBg,
+                                    contentColor = if (!useGroups) Color.Black else textMain
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("All vs All", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    } else {
+                        Text("No groups created yet — using All Teams vs All Teams (${teams.size} teams).", color = IplGold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+
+                    Text("Number of Rounds:", color = textSub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(1, 2, 3).forEach { r ->
+                            Button(
+                                onClick = { rounds = r },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (rounds == r) themeAccent else surfaceBg,
+                                    contentColor = if (rounds == r) Color.Black else textMain
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("$r ${if (r == 1) "Round" else "Rounds"}", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = oversStr,
+                        onValueChange = { if (it.all { ch -> ch.isDigit() }) oversStr = it },
+                        label = { Text("Overs per Match") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text(
+                        text = "📊 Preview: Will create $previewMatchCount upcoming matches.",
+                        color = BidGreen,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val ov = oversStr.toIntOrNull()?.coerceIn(1, 50) ?: 5
+                        val created = viewModel.generateRoundRobinSchedule(
+                            tournamentId = tourney.id,
+                            useGroups = useGroups,
+                            rounds = rounds,
+                            totalOvers = ov,
+                            isLastPlayerBattingAllowed = isLastPlayerBattingAllowed
+                        )
+                        showRoundRobinModal = false
+                        matchFilter = "UPCOMING"
+                        Toast.makeText(context, "📅 Created $created upcoming matches!", Toast.LENGTH_LONG).show()
+                    },
+                    enabled = previewMatchCount > 0,
+                    colors = ButtonDefaults.buttonColors(containerColor = BidGreen, contentColor = Color.White)
+                ) {
+                    Text("GENERATE ($previewMatchCount)", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRoundRobinModal = false }) { Text("Cancel", color = textSub) }
+            },
+            containerColor = cardBg
+        )
+    }
+
+    // --- View / Edit Upcoming or Recent Match Dialog ---
+    if (editingMatchDetails != null) {
+        val m = editingMatchDetails!!
+        var editTeamAId by remember(m.id) { mutableStateOf(m.teamAId) }
+        var editTeamBId by remember(m.id) { mutableStateOf(m.teamBId) }
+        var editOversStr by remember(m.id) { mutableStateOf(m.totalOvers.toString()) }
+        var editTag by remember(m.id) { mutableStateOf(m.matchTag) }
+
+        val teamsWithTbd = remember(teams) {
+            listOf(
+                Team(id = "TBD", tournamentId = activeTournament?.id ?: "", name = "TBD (To Be Called)", shortCode = "TBD", primaryColorHex = "#64748B")
+            ) + teams
+        }
+        val canTossAndStart = m.status == MatchStatus.SCHEDULED &&
+            editTeamAId.isNotBlank() && editTeamBId.isNotBlank() &&
+            editTeamAId != "TBD" && editTeamBId != "TBD" && editTeamAId != editTeamBId
+
+        AlertDialog(
+            onDismissRequest = { editingMatchDetails = null },
+            title = {
+                Text(
+                    text = if (m.status == MatchStatus.SCHEDULED) "✏️ Edit Upcoming Match" else "✏️ Edit Match Details",
+                    color = themeAccent,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 16.sp
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Team 1", color = textSub, fontSize = 12.sp)
+                    DropdownTeamPicker(
+                        selectedTeamId = editTeamAId,
+                        teams = teamsWithTbd,
+                        onTeamSelected = { editTeamAId = it.id }
+                    )
+                    Text("Team 2", color = textSub, fontSize = 12.sp)
+                    DropdownTeamPicker(
+                        selectedTeamId = editTeamBId,
+                        teams = teamsWithTbd.filter { it.id == "TBD" || it.id != editTeamAId },
+                        onTeamSelected = { editTeamBId = it.id }
+                    )
+                    OutlinedTextField(
+                        value = editOversStr,
+                        onValueChange = { if (it.all { ch -> ch.isDigit() }) editOversStr = it },
+                        label = { Text("Total Overs") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Match Stage / Tag", color = textSub, fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        MatchTag.entries.forEach { tag ->
+                            val isSel = editTag.equals(tag.name, ignoreCase = true)
+                            Surface(
+                                onClick = { editTag = tag.name },
+                                color = if (isSel) IplGold else surfaceBg,
+                                shape = RoundedCornerShape(8.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, if (isSel) IplGold else Color.Gray.copy(alpha = 0.4f))
+                            ) {
+                                Text(
+                                    text = tag.label,
+                                    color = if (isSel) Color.Black else textMain,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (canTossAndStart) {
+                        Button(
+                            onClick = {
+                                val ov = editOversStr.toIntOrNull()?.coerceIn(1, 50) ?: m.totalOvers
+                                viewModel.updateScheduledMatch(m.id, editTeamAId, editTeamBId, ov, editTag)
+                                selectedTeamAId = editTeamAId
+                                selectedTeamBId = editTeamBId
+                                matchOversInput = ov.toString()
+                                selectedNewMatchTag = editTag
+                                pendingTossMatchId = m.id
+                                editingMatchDetails = null
+                                showCoinTossModal = true
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = IplGold, contentColor = Color.Black),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("🪙 Toss & Start This Match", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    if (m.status == MatchStatus.SCHEDULED) {
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.deleteMatch(m.id)
+                                editingMatchDetails = null
+                                Toast.makeText(context, "🗑️ Upcoming match deleted", Toast.LENGTH_SHORT).show()
+                            },
+                            border = androidx.compose.foundation.BorderStroke(1.dp, UnsoldRed),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("🗑️ Delete Match", color = UnsoldRed, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val ov = editOversStr.toIntOrNull()?.coerceIn(1, 50) ?: m.totalOvers
+                        viewModel.updateScheduledMatch(m.id, editTeamAId, editTeamBId, ov, editTag)
+                        editingMatchDetails = null
+                        Toast.makeText(context, "✅ Match updated!", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = BidGreen, contentColor = Color.White)
+                ) {
+                    Text("SAVE", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingMatchDetails = null }) { Text("Cancel", color = textSub) }
+            },
+            containerColor = cardBg
+        )
+    }
+
     // --- Create Match Setup Dialog ---
     if (showCreateMatchModal) {
-        val teamAPlayers = players.filter { it.soldToTeamId == selectedTeamAId }
-        val teamBPlayers = players.filter { it.soldToTeamId == selectedTeamBId }
+        val teamAPlayers = if (selectedTeamAId == "TBD") emptyList() else players.filter { it.soldToTeamId == selectedTeamAId }
+        val teamBPlayers = if (selectedTeamBId == "TBD") emptyList() else players.filter { it.soldToTeamId == selectedTeamBId }
+        val bothRealTeams = selectedTeamAId.isNotBlank() && selectedTeamBId.isNotBlank() && selectedTeamAId != "TBD" && selectedTeamBId != "TBD" && selectedTeamAId != selectedTeamBId
         val hasSquadPlayers = teamAPlayers.isNotEmpty() && teamBPlayers.isNotEmpty()
+
+        val teamsWithTbd = remember(teams) {
+            listOf(
+                Team(id = "TBD", tournamentId = activeTournament?.id ?: "", name = "TBD (To Be Called)", shortCode = "TBD", primaryColorHex = "#64748B")
+            ) + teams
+        }
 
         AlertDialog(
             onDismissRequest = { showCreateMatchModal = false },
-            title = { Text("Setup New Cricket Match", color = textMain, fontWeight = FontWeight.Bold) },
+            title = { Text("Setup Cricket Match", color = textMain, fontWeight = FontWeight.Bold) },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Select Team 1", color = Color.LightGray, fontSize = 12.sp)
+                    Text("Select Team 1 (or TBD)", color = textSub, fontSize = 12.sp)
                     DropdownTeamPicker(
                         selectedTeamId = selectedTeamAId,
-                        teams = teams,
+                        teams = teamsWithTbd,
                         onTeamSelected = { selectedTeamAId = it.id }
                     )
 
-                    Text("Select Team 2 (Opponent Team)", color = Color.LightGray, fontSize = 12.sp)
+                    Text("Select Team 2 (or TBD)", color = textSub, fontSize = 12.sp)
                     DropdownTeamPicker(
                         selectedTeamId = selectedTeamBId,
-                        teams = teams.filter { it.id != selectedTeamAId },
+                        teams = teamsWithTbd.filter { it.id == "TBD" || it.id != selectedTeamAId },
                         onTeamSelected = { selectedTeamBId = it.id }
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    if (bothRealTeams) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Team 1 Squad: ${teamAPlayers.size} players",
+                                color = if (teamAPlayers.isNotEmpty()) BidGreen else UnsoldRed,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Team 2 Squad: ${teamBPlayers.size} players",
+                                color = if (teamBPlayers.isNotEmpty()) BidGreen else UnsoldRed,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
                         Text(
-                            text = "Team 1 Squad: ${teamAPlayers.size} players",
-                            color = if (teamAPlayers.isNotEmpty()) BidGreen else UnsoldRed,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Team 2 Squad: ${teamBPlayers.size} players",
-                            color = if (teamBPlayers.isNotEmpty()) BidGreen else UnsoldRed,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                            text = "ℹ️ Single team or TBD (To Be Called) is allowed for Upcoming / Semi-Final / Final fixtures. Edit later before toss.",
+                            color = IplGold,
+                            fontSize = 11.sp
                         )
                     }
 
@@ -3258,19 +3708,46 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = {
-                        if (selectedTeamAId.isNotBlank() && selectedTeamBId.isNotBlank() && hasSquadPlayers) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val overs = matchOversInput.toIntOrNull() ?: 5
+                            val t1 = selectedTeamAId.ifBlank { "TBD" }
+                            val t2 = selectedTeamBId.ifBlank { "TBD" }
+                            viewModel.createMatch(
+                                teamAId = t1,
+                                teamBId = t2,
+                                totalOvers = overs,
+                                isLastPlayerBattingAllowed = isLastPlayerBattingAllowed,
+                                matchTag = selectedNewMatchTag
+                            )
                             showCreateMatchModal = false
-                            showCoinTossModal = true
-                        } else if (!hasSquadPlayers) {
-                            Toast.makeText(context, "⚠️ Both teams must have at least 1 player to start a match!", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = IplGold, contentColor = Color.Black),
-                    enabled = selectedTeamAId.isNotBlank() && selectedTeamBId.isNotBlank() && hasSquadPlayers
-                ) {
-                    Text("TOSS COIN & DECIDE 🪙", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                            matchFilter = "UPCOMING"
+                            Toast.makeText(context, "📅 Saved as Upcoming Match!", Toast.LENGTH_SHORT).show()
+                        },
+                        border = androidx.compose.foundation.BorderStroke(1.dp, NeonBlue),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text("📅 Save Upcoming", color = NeonBlue, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = {
+                            if (bothRealTeams && hasSquadPlayers) {
+                                pendingTossMatchId = null
+                                showCreateMatchModal = false
+                                showCoinTossModal = true
+                            } else if (!bothRealTeams) {
+                                Toast.makeText(context, "⚠️ Select 2 real teams to Toss & Start now, or tap 'Save Upcoming'.", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "⚠️ Both teams must have at least 1 player to start!", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = IplGold, contentColor = Color.Black),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        enabled = bothRealTeams && hasSquadPlayers
+                    ) {
+                        Text("🪙 Toss & Start", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                    }
                 }
             },
             dismissButton = {
@@ -3303,15 +3780,30 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                         if (decision == "BAT") Pair(team2.id, team1.id) else Pair(team1.id, team2.id)
                     }
 
-                    viewModel.createMatch(
-                        teamAId = battingFirstTeamId,
-                        teamBId = bowlingFirstTeamId,
-                        totalOvers = overs,
-                        isLastPlayerBattingAllowed = isLastPlayerBattingAllowed,
-                        tossWinnerTeamId = winnerTeam.id,
-                        tossDecision = decision,
-                        matchTag = selectedNewMatchTag
-                    )
+                    val existingId = pendingTossMatchId
+                    if (existingId != null) {
+                        viewModel.updateScheduledMatch(
+                            matchId = existingId,
+                            teamAId = battingFirstTeamId,
+                            teamBId = bowlingFirstTeamId,
+                            totalOvers = overs,
+                            matchTag = selectedNewMatchTag,
+                            tossWinnerTeamId = winnerTeam.id,
+                            tossDecision = decision
+                        )
+                        viewModel.selectActiveMatch(existingId)
+                        pendingTossMatchId = null
+                    } else {
+                        viewModel.createMatch(
+                            teamAId = battingFirstTeamId,
+                            teamBId = bowlingFirstTeamId,
+                            totalOvers = overs,
+                            isLastPlayerBattingAllowed = isLastPlayerBattingAllowed,
+                            tossWinnerTeamId = winnerTeam.id,
+                            tossDecision = decision,
+                            matchTag = selectedNewMatchTag
+                        )
+                    }
                     showCoinTossModal = false
                     isViewingLiveMatch = true
                     strikerId = null
@@ -4060,42 +4552,95 @@ fun MatchHistoryCard(
     onClick: () -> Unit = {},
     onEnterLiveClick: () -> Unit = onClick,
     onScorecardClick: () -> Unit = onClick,
-    onShareClick: (() -> Unit)? = null
+    onShareClick: (() -> Unit)? = null,
+    onEditClick: (() -> Unit)? = null
 ) {
     val teamA = teams.find { it.id == match.teamAId }
     val teamB = teams.find { it.id == match.teamBId }
     val isCompleted = match.status == MatchStatus.COMPLETED
+    val isUpcoming = match.status == MatchStatus.SCHEDULED
+    val mTag = MatchTag.fromKey(match.matchTag)
 
     Card(
         colors = CardDefaults.cardColors(containerColor = cardBg),
         shape = RoundedCornerShape(12.dp),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (!isCompleted) BidGreen.copy(alpha = 0.6f) else surfaceBg
+            when {
+                isUpcoming -> IplGold.copy(alpha = 0.6f)
+                !isCompleted -> BidGreen.copy(alpha = 0.6f)
+                else -> surfaceBg
+            }
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onEnterLiveClick() }
+            .clickable {
+                if (isUpcoming && onEditClick != null) onEditClick() else onEnterLiveClick()
+            }
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            // Header: Status badge, Overs tag & editable tag
+            // Header: Status badge, Match Tag, Group & Overs
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())
+                ) {
                     Surface(
-                        color = if (!isCompleted) BidGreen.copy(alpha = 0.15f) else themeAccent.copy(alpha = 0.15f),
+                        color = when {
+                            isUpcoming -> IplGold.copy(alpha = 0.18f)
+                            !isCompleted -> BidGreen.copy(alpha = 0.15f)
+                            else -> themeAccent.copy(alpha = 0.15f)
+                        },
                         shape = RoundedCornerShape(4.dp)
                     ) {
                         Text(
-                            text = if (!isCompleted) "● LIVE (INN ${match.currentInnings})" else "COMPLETED 🏆",
-                            color = if (!isCompleted) BidGreen else themeAccent,
+                            text = when {
+                                isUpcoming -> "UPCOMING 📅"
+                                !isCompleted -> "● LIVE (INN ${match.currentInnings})"
+                                else -> "COMPLETED 🏆"
+                            },
+                            color = when {
+                                isUpcoming -> IplGold
+                                !isCompleted -> BidGreen
+                                else -> themeAccent
+                            },
                             fontSize = 9.sp,
                             fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                         )
+                    }
+
+                    Surface(color = surfaceBg, shape = RoundedCornerShape(4.dp)) {
+                        Text(
+                            text = mTag.shortLabel,
+                            color = if (mTag == MatchTag.FINAL || mTag == MatchTag.SEMIFINAL) IplGold else textMain,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
+
+                    if (match.groupName.isNotBlank()) {
+                        Surface(color = NeonBlue.copy(alpha = 0.15f), shape = RoundedCornerShape(4.dp)) {
+                            Text(
+                                text = match.groupName,
+                                color = NeonBlue,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                            )
+                        }
                     }
 
                     Surface(
@@ -4103,43 +4648,34 @@ fun MatchHistoryCard(
                         shape = RoundedCornerShape(4.dp)
                     ) {
                         Text(
-                            text = "${match.totalOvers} Ov Match",
+                            text = "${match.totalOvers} Ov",
                             color = textSub,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                         )
                     }
-
-                    if (isCompleted && isEditable) {
-                        Surface(
-                            color = (if (isDarkTheme) NeonBlue else LightPitchPrimary).copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(4.dp)
-                        ) {
-                            Text(
-                                text = "EDITABLE ✏️",
-                                color = if (isDarkTheme) NeonBlue else LightPitchPrimary,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
                 }
 
-                if (onShareClick != null) {
-                    IconButton(
-                        onClick = onShareClick,
-                        modifier = Modifier.size(24.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.Share, contentDescription = "Share Match", tint = themeAccent, modifier = Modifier.size(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (onEditClick != null) {
+                        IconButton(
+                            onClick = onEditClick,
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(imageVector = Icons.Default.Edit, contentDescription = "Edit Match", tint = NeonBlue, modifier = Modifier.size(14.dp))
+                        }
                     }
-                } else {
-                    Text(
-                        text = "Tap for Live →",
-                        color = textSub,
-                        fontSize = 10.sp
-                    )
+                    if (onShareClick != null) {
+                        IconButton(
+                            onClick = onShareClick,
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(imageVector = Icons.Default.Share, contentDescription = "Share Match", tint = themeAccent, modifier = Modifier.size(14.dp))
+                        }
+                    }
                 }
             }
 
@@ -4163,11 +4699,11 @@ fun MatchHistoryCard(
                             .background(parseColorHex(teamA?.primaryColorHex.orEmpty())),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(teamA?.shortCode?.take(2) ?: "T1", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(teamA?.shortCode?.take(3) ?: "TBD", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = teamA?.name ?: "Team A",
+                        text = teamA?.name ?: "TBD (To Be Called)",
                         color = textMain,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
@@ -4202,11 +4738,11 @@ fun MatchHistoryCard(
                             .background(parseColorHex(teamB?.primaryColorHex.orEmpty())),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(teamB?.shortCode?.take(2) ?: "T2", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(teamB?.shortCode?.take(3) ?: "TBD", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = teamB?.name ?: "Team B",
+                        text = teamB?.name ?: "TBD (To Be Called)",
                         color = textMain,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
@@ -4229,6 +4765,7 @@ fun MatchHistoryCard(
 
             val statusMessage = when {
                 match.resultSummary.isNotBlank() -> "🏆 ${match.resultSummary}"
+                isUpcoming -> "📅 Upcoming ${mTag.label} • Tap to Edit or Toss"
                 !isCompleted && match.currentInnings == 2 -> {
                     val target = match.teamARuns + 1
                     val needed = (target - match.teamBRuns).coerceAtLeast(0)
@@ -4237,9 +4774,9 @@ fun MatchHistoryCard(
                     val partialBalls = ((match.teamBOversBatted * 10).toInt() % 10)
                     val ballsBowled = (fullOvers * 6) + partialBalls
                     val ballsLeft = (totalBalls - ballsBowled).coerceAtLeast(0)
-                    "🎯 ${teamB?.name ?: "Team B"} need $needed runs in $ballsLeft balls"
+                    "🎯 ${teamB?.name ?: "TBD"} need $needed runs in $ballsLeft balls"
                 }
-                !isCompleted -> "⚡ Innings 1: ${teamA?.name ?: "Team A"} batting (${match.teamAOversBatted} ov)"
+                !isCompleted -> "⚡ Innings 1: ${teamA?.name ?: "TBD"} batting (${match.teamAOversBatted} ov)"
                 else -> "🏆 Match Completed"
             }
 

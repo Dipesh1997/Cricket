@@ -516,9 +516,40 @@ class AuctionViewModel(application: Application) : AndroidViewModel(application)
         isLastPlayerBattingAllowed: Boolean,
         tossWinnerTeamId: String? = null,
         tossDecision: String? = null,
-        matchTag: String = "LEAGUE"
+        matchTag: String = "LEAGUE",
+        groupName: String = ""
     ): Match {
-        return localRepository.createMatch(teamAId, teamBId, totalOvers, isLastPlayerBattingAllowed, tossWinnerTeamId, tossDecision, matchTag)
+        return localRepository.createMatch(teamAId, teamBId, totalOvers, isLastPlayerBattingAllowed, tossWinnerTeamId, tossDecision, matchTag, groupName)
+    }
+
+    fun updateTournamentTeamGroups(tournamentId: String, teamGroups: Map<String, String>) {
+        localRepository.updateTournamentTeamGroups(tournamentId, teamGroups)
+    }
+
+    fun generateRoundRobinSchedule(
+        tournamentId: String,
+        useGroups: Boolean,
+        rounds: Int,
+        totalOvers: Int,
+        isLastPlayerBattingAllowed: Boolean = true
+    ): Int {
+        return localRepository.generateRoundRobinSchedule(tournamentId, useGroups, rounds, totalOvers, isLastPlayerBattingAllowed)
+    }
+
+    fun updateScheduledMatch(
+        matchId: String,
+        teamAId: String,
+        teamBId: String,
+        totalOvers: Int,
+        matchTag: String,
+        tossWinnerTeamId: String? = null,
+        tossDecision: String? = null
+    ) {
+        localRepository.updateScheduledMatch(matchId, teamAId, teamBId, totalOvers, matchTag, tossWinnerTeamId, tossDecision)
+    }
+
+    fun deleteMatch(matchId: String) {
+        localRepository.deleteMatch(matchId)
     }
 
     fun updateMatchTag(matchId: String, matchTag: String) {

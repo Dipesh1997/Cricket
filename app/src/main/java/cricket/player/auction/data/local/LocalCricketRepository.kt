@@ -1667,10 +1667,11 @@ class LocalCricketRepository(context: Context) {
         isLastPlayerBattingAllowed: Boolean,
         tossWinnerTeamId: String? = null,
         tossDecision: String? = null,
-        matchTag: String = "LEAGUE"
+        matchTag: String = "LEAGUE",
+        groupName: String = ""
     ): Match {
         val newMatch = Match(
-            id = "m_${System.currentTimeMillis()}",
+            id = "m_${System.currentTimeMillis()}_${(100..999).random()}",
             tournamentId = _activeTournamentId.value,
             teamAId = teamAId,
             teamBId = teamBId,
@@ -1680,12 +1681,113 @@ class LocalCricketRepository(context: Context) {
             tossDecision = tossDecision,
             status = MatchStatus.SCHEDULED,
             currentInnings = 1,
-            matchTag = matchTag
+            matchTag = matchTag,
+            groupName = groupName
         )
         _matches.value = _matches.value + newMatch
         _activeMatchId.value = newMatch.id
         persistAsync()
         return newMatch
+    }
+
+    fun updateTournamentTeamGroups(tournamentId: String, teamGroups: Map<String, String>) {
+        _tournaments.value = _tournaments.value.map {
+            if (it.id == tournamentId) it.copy(teamGroups = teamGroups) else it
+        }
+        persistAsync()
+    }
+
+    fun generateRoundRobinSchedule(
+        tournamentId: String,
+        useGroups: Boolean,
+        rounds: Int,
+        totalOvers: Int,
+        isLastPlayerBattingAllowed: Boolean = true
+    ): Int {
+        val tourneyTeams = _teams.value.filter { it.tournamentId == tournamentId }
+        if (tourneyTeams.size < 2) return 0
+        val cleanRounds = rounds.coerceIn(1, 5)
+        val tourney = _tournaments.value.find { it.id == tournamentId }
+        val groupMap = tourney?.teamGroups ?: emptyMap()
+
+        val buckets: List<Pair<String, List<Team>>> = if (useGroups && groupMap.isNotEmpty()) {
+            tourneyTeams
+                .groupBy { groupMap[it.id].orEmpty().ifBlank { "Ungrouped" } }
+                .entries
+                .filter { it.value.size >= 2 }
+                .map { it.key to it.value }
+        } else {
+            listOf("" to tourneyTeams)
+        }
+
+        if (buckets.isEmpty()) return 0
+
+        val newMatches = mutableListOf<Match>()
+        var seq = 0L
+        val baseTs = System.currentTimeMillis()
+        for ((grpName, grpTeams) in buckets) {
+            for (r in 1..cleanRounds) {
+                for (i in 0 until grpTeams.size) {
+                    for (j in (i + 1) until grpTeams.size) {
+                        val tA = if (r % 2 == 1) grpTeams[i] else grpTeams[j]
+                        val tB = if (r % 2 == 1) grpTeams[j] else grpTeams[i]
+                        seq++
+                        newMatches.add(
+                            Match(
+                                id = "m_${baseTs}_$seq",
+                                tournamentId = tournamentId,
+                                teamAId = tA.id,
+                                teamBId = tB.id,
+                                totalOvers = totalOvers,
+                                isLastPlayerBattingAllowed = isLastPlayerBattingAllowed,
+                                status = MatchStatus.SCHEDULED,
+                                currentInnings = 1,
+                                matchDate = baseTs + seq,
+                                matchTag = "LEAGUE",
+                                groupName = grpName
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        if (newMatches.isEmpty()) return 0
+        _matches.value = _matches.value + newMatches
+        persistAsync()
+        return newMatches.size
+    }
+
+    fun updateScheduledMatch(
+        matchId: String,
+        teamAId: String,
+        teamBId: String,
+        totalOvers: Int,
+        matchTag: String,
+        tossWinnerTeamId: String? = null,
+        tossDecision: String? = null
+    ) {
+        _matches.value = _matches.value.map { m ->
+            if (m.id == matchId) {
+                m.copy(
+                    teamAId = teamAId,
+                    teamBId = teamBId,
+                    totalOvers = totalOvers,
+                    matchTag = matchTag,
+                    tossWinnerTeamId = tossWinnerTeamId ?: m.tossWinnerTeamId,
+                    tossDecision = tossDecision ?: m.tossDecision
+                )
+            } else m
+        }
+        persistAsync()
+    }
+
+    fun deleteMatch(matchId: String) {
+        _matches.value = _matches.value.filterNot { it.id == matchId }
+        _ballRecords.value = _ballRecords.value.filterNot { it.matchId == matchId }
+        if (_activeMatchId.value == matchId) {
+            _activeMatchId.value = _matches.value.firstOrNull()?.id
+        }
+        persistAsync()
     }
 
     fun updateMatchTag(matchId: String, matchTag: String) {

@@ -104,7 +104,8 @@ data class Tournament(
     val enforceEqualSquadsAcrossTeams: Boolean = false,
     val auctionLiveStreamUrl: String = "",
     val spinTurnIndex: Int = 0,
-    val captainQuizSession: CaptainQuizSession? = null
+    val captainQuizSession: CaptainQuizSession? = null,
+    val teamGroups: Map<String, String> = emptyMap()
 )
 
 data class Player(
@@ -194,7 +195,8 @@ data class Match(
     val matchDate: Long = System.currentTimeMillis(),
     val resultSummary: String = "",
     val liveStreamUrl: String = "",
-    val matchTag: String = "LEAGUE"
+    val matchTag: String = "LEAGUE",
+    val groupName: String = ""
 )
 
 data class BallRecord(
