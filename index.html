@@ -601,6 +601,7 @@
           <h3 class="modal-title" id="ytStudioStatusTitle" style="font-size: 1rem;">DIRECT STREAM STUDIO (WEB)</h3>
         </div>
         <div style="display: flex; align-items: center; gap: 6px;">
+          <button class="btn btn-sm" id="ytMicMuteBtn" onclick="toggleWebMicMute()" style="background: rgba(34,197,94,0.2); border: 1px solid #22c55e; color: #86efac; font-weight: 800;" title="Mute/Unmute Mic to avoid DJ copyright strike">🎙️ Mic ON</button>
           <button class="btn btn-sm btn-secondary" id="ytOverlayToggleBtn" onclick="toggleWebStreamOverlay()">Overlay ON</button>
           <button class="btn btn-sm btn-secondary" id="ytSwitchCamBtn" onclick="switchWebStudioCamera()" title="Switch Laptop/Mobile Camera">🔄 Camera</button>
           <button class="close-btn" onclick="closeYouTubeStudio()">&times;</button>
@@ -621,6 +622,13 @@
 
       <!-- Active Broadcast Details (RTMP Ingestion + Watch URL) -->
       <div id="ytBroadcastDetailsBox" style="display: none; background: #142238; border: 1px solid var(--color-green); border-radius: 10px; padding: 10px; margin-bottom: 10px; font-size: 0.8rem;"></div>
+
+      <!-- Quality Selector (720p HD / 1080p Full HD) -->
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+        <span style="font-size: 0.78rem; color: #94a3b8; font-weight: 700;">Quality:</span>
+        <button class="btn btn-sm btn-secondary" id="ytQual720Btn" onclick="setWebStreamQuality('720p')" style="font-weight: 700;">720p HD</button>
+        <button class="btn btn-sm" id="ytQual1080Btn" onclick="setWebStreamQuality('1080p')" style="background: var(--color-gold); color: #000; font-weight: 800;">1080p Full HD</button>
+      </div>
 
       <!-- Controls -->
       <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
