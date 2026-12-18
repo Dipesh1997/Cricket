@@ -298,40 +298,6 @@ fun TournamentScreen(
                     accentColor = themeAccent
                 )
             } else {
-                if (isMasterAdmin) {
-                    Surface(
-                        color = if (isDarkTheme) StadiumCardDark else LightPitchContainer,
-                        shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, themeAccent),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Security,
-                                contentDescription = null,
-                                tint = themeAccent,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "👑 MASTER ADMIN UNLOCKED",
-                                    color = textMain,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Black
-                                )
-                                Text(
-                                    text = "Displaying all ${tournaments.size} tournaments across all Android and Web devices with full view, update, and delete control.",
-                                    color = textSub,
-                                    fontSize = 10.sp
-                                )
-                            }
-                        }
-                    }
-                }
 
                 OutlinedTextField(
                     value = searchQuery,
