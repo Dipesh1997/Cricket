@@ -3184,9 +3184,9 @@ fun PrismYouTubeLiveStreamerDialog(
                     Column(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
-                            .padding(start = 10.dp, top = 54.dp, bottom = 74.dp)
-                            .width(245.dp)
-                            .background(Color.Black.copy(alpha = 0.68f), RoundedCornerShape(12.dp))
+                            .padding(start = 14.dp, top = 58.dp, bottom = 68.dp)
+                            .width(240.dp)
+                            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(12.dp))
                             .verticalScroll(rememberScrollState())
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -3298,9 +3298,9 @@ fun PrismYouTubeLiveStreamerDialog(
                     Column(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .padding(end = 10.dp, top = 54.dp, bottom = 74.dp)
+                            .padding(end = 14.dp, top = 58.dp, bottom = 68.dp)
                             .width(230.dp)
-                            .background(Color.Black.copy(alpha = 0.68f), RoundedCornerShape(12.dp))
+                            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(12.dp))
                             .verticalScroll(rememberScrollState())
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -3372,18 +3372,6 @@ fun PrismYouTubeLiveStreamerDialog(
                             modifier = Modifier.fillMaxWidth().height(36.dp)
                         ) {
                             Text("Save & Close", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
-                        }
-                    }
-
-                    // Bottom Center Live Scorebug Preview
-                    if (showOverlayOnCamera) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth(0.75f)
-                                .padding(bottom = 6.dp)
-                        ) {
-                            overlayContent()
                         }
                     }
                 } else {
