@@ -108,6 +108,7 @@ fun ClassicCrichuntScorerView(
     onUndoEndInnings: () -> Unit,
     onOpenYouTubeStream: () -> Unit = {},
     onOpenPenalty: () -> Unit = {},
+    onUndoPenalty: () -> Unit = {},
     onOpenClubMultiple: () -> Unit = {},
     onOpenRetiredHurt: () -> Unit = {}
 ) {
@@ -842,6 +843,18 @@ fun ClassicCrichuntScorerView(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("⚖️ Penalty Runs (+/- Runs)", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                    }
+                    val curPenalty = if (currentInnings == 1) match.teamAPenaltyRuns else match.teamBPenaltyRuns
+                    if (curPenalty != 0) {
+                        OutlinedButton(
+                            onClick = {
+                                showMoreActionsDialog = false
+                                onUndoPenalty()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("↩ Undo Penalty (${if (curPenalty > 0) "+$curPenalty" else "$curPenalty"})", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
                     }
                     Button(
                         onClick = {

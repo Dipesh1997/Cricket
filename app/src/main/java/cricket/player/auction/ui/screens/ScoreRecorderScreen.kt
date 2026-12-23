@@ -1452,6 +1452,10 @@ fun ScoreRecorderScreen(
                             showLiveStreamDialog = true
                         },
                         onOpenPenalty = { showPenaltyModal = true },
+                        onUndoPenalty = {
+                            viewModel.undoPenaltyRuns(match.id)
+                            Toast.makeText(context, "↩️ Penalty runs reset to 0!", Toast.LENGTH_SHORT).show()
+                        },
                         onOpenClubMultiple = { showClubMultipleModal = true },
                         onOpenRetiredHurt = { showRetiredPlayerModal = true }
                     )
@@ -2835,6 +2839,26 @@ fun ScoreRecorderScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("⚖️ Penalty Runs (+/- Runs)", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    }
+                    val curPenalty = if (currentInnings == 1) m.teamAPenaltyRuns else m.teamBPenaltyRuns
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.undoPenaltyRuns(m.id)
+                            showManualOptionsModal = false
+                            Toast.makeText(context, "↩️ Penalty runs reset to 0!", Toast.LENGTH_SHORT).show()
+                        },
+                        enabled = curPenalty != 0,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (curPenalty != 0) "↩ Undo Penalty (${if (curPenalty > 0) "+$curPenalty" else "$curPenalty"})" else "↩ Undo Penalty (None)",
+                            color = if (curPenalty != 0) UnsoldRed else textSub,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                     Button(
                         onClick = {

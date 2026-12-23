@@ -1820,6 +1820,19 @@ class LocalCricketRepository(context: Context) {
         persistAsync()
     }
 
+    fun undoPenaltyRuns(matchId: String) {
+        val match = _matches.value.find { it.id == matchId } ?: return
+        val updated = if (match.currentInnings == 1) {
+            val inn1BallRuns = _ballRecords.value.filter { it.matchId == matchId && it.innings == 1 }.sumOf { it.runsScored + it.extraRuns }
+            match.copy(teamAPenaltyRuns = 0, teamARuns = inn1BallRuns.coerceAtLeast(0))
+        } else {
+            val inn2BallRuns = _ballRecords.value.filter { it.matchId == matchId && it.innings == 2 }.sumOf { it.runsScored + it.extraRuns }
+            match.copy(teamBPenaltyRuns = 0, teamBRuns = inn2BallRuns.coerceAtLeast(0))
+        }
+        _matches.value = _matches.value.map { if (it.id == matchId) updated else it }
+        persistAsync()
+    }
+
     fun setActiveMatch(matchId: String) {
         _activeMatchId.value = matchId
         persistAsync()

@@ -562,6 +562,10 @@ class AuctionViewModel(application: Application) : AndroidViewModel(application)
         localRepository.applyPenaltyRuns(matchId, toBattingTeam, runs)
     }
 
+    fun undoPenaltyRuns(matchId: String) {
+        localRepository.undoPenaltyRuns(matchId)
+    }
+
     fun selectActiveMatch(matchId: String) {
         localRepository.setActiveMatch(matchId)
     }
