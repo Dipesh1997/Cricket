@@ -623,9 +623,12 @@
       <!-- Active Broadcast Details (RTMP Ingestion + Watch URL) -->
       <div id="ytBroadcastDetailsBox" style="display: none; background: #142238; border: 1px solid var(--color-green); border-radius: 10px; padding: 10px; margin-bottom: 10px; font-size: 0.8rem;"></div>
 
-      <!-- Quality Selector (720p HD / 1080p Full HD) -->
+      <!-- Quality & Orientation Selector -->
       <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
-        <span style="font-size: 0.78rem; color: #94a3b8; font-weight: 700;">Quality:</span>
+        <span style="font-size: 0.78rem; color: #94a3b8; font-weight: 700;">UI:</span>
+        <button class="btn btn-sm" id="ytOrientVertBtn" onclick="setWebStreamOrientation('VERTICAL')" style="background: var(--color-gold); color: #000; font-weight: 800;">📱 Vertical (Default)</button>
+        <button class="btn btn-sm btn-secondary" id="ytOrientHorizBtn" onclick="setWebStreamOrientation('HORIZONTAL')" style="font-weight: 700;">📺 Horizontal (16:9)</button>
+        <span style="font-size: 0.78rem; color: #94a3b8; font-weight: 700; margin-left: 6px;">Quality:</span>
         <button class="btn btn-sm btn-secondary" id="ytQual720Btn" onclick="setWebStreamQuality('720p')" style="font-weight: 700;">720p HD</button>
         <button class="btn btn-sm" id="ytQual1080Btn" onclick="setWebStreamQuality('1080p')" style="background: var(--color-gold); color: #000; font-weight: 800;">1080p Full HD</button>
       </div>

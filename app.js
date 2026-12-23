@@ -2910,6 +2910,7 @@ const webStreamState = {
   showOverlay: true,
   isMicMuted: false,
   quality: "1080p", // "720p" or "1080p"
+  orientation: "VERTICAL", // "VERTICAL" (default) or "HORIZONTAL"
   activeAnim: null,
   carouselIdx: 0,
   lastCarouselSwitchMs: Date.now(),
@@ -3269,6 +3270,21 @@ function toggleWebMicMute() {
     btn.style.color = webStreamState.isMicMuted ? "#fca5a5" : "#86efac";
   }
   showToast(webStreamState.isMicMuted ? "🔇 Mic Muted (DJ/Copyright Safe)" : "🎙️ Mic Unmuted");
+}
+
+function setWebStreamOrientation(orient) {
+  webStreamState.orientation = orient === "HORIZONTAL" ? "HORIZONTAL" : "VERTICAL";
+  const bv = document.getElementById("ytOrientVertBtn");
+  const bh = document.getElementById("ytOrientHorizBtn");
+  if (bv) {
+    bv.style.background = webStreamState.orientation === "VERTICAL" ? "var(--color-gold)" : "";
+    bv.style.color = webStreamState.orientation === "VERTICAL" ? "#000" : "";
+  }
+  if (bh) {
+    bh.style.background = webStreamState.orientation === "HORIZONTAL" ? "var(--color-gold)" : "";
+    bh.style.color = webStreamState.orientation === "HORIZONTAL" ? "#000" : "";
+  }
+  showToast(webStreamState.orientation === "HORIZONTAL" ? "📺 Horizontal 16:9 Broadcast UI selected" : "📱 Vertical Broadcast UI selected (Default)");
 }
 
 async function setWebStreamQuality(q) {
@@ -4283,8 +4299,10 @@ function resetAllMatchesForTournamentWeb() {
 
 if (typeof window !== "undefined") {
   window.resetAllMatchesForTournamentWeb = resetAllMatchesForTournamentWeb;
+  window.setWebMicMute = toggleWebMicMute;
   window.toggleWebMicMute = toggleWebMicMute;
   window.setWebStreamQuality = setWebStreamQuality;
+  window.setWebStreamOrientation = setWebStreamOrientation;
   window.directAssignPlayerToTeamWeb = directAssignPlayerToTeamWeb;
   window.togglePinTournamentWeb = togglePinTournamentWeb;
   window.setWebNoNonStriker = setWebNoNonStriker;

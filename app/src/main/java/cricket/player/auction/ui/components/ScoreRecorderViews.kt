@@ -2850,6 +2850,23 @@ fun PrismYouTubeLiveStreamerDialog(
     val errorMessage by LiveStreamSessionManager.errorMessage.collectAsState()
     val isMicMuted by LiveStreamSessionManager.isMicMuted.collectAsState()
     val streamQuality by LiveStreamSessionManager.streamQuality.collectAsState()
+    val streamOrientation by LiveStreamSessionManager.streamOrientation.collectAsState()
+
+    var hasConfirmedOrientation by remember {
+        mutableStateOf(isRtmpStreaming || activeBroadcast?.success == true)
+    }
+
+    DisposableEffect(streamOrientation, hasConfirmedOrientation) {
+        val activity = context as? android.app.Activity
+        if (hasConfirmedOrientation && streamOrientation == cricket.player.auction.data.remote.StreamOrientation.HORIZONTAL) {
+            activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        onDispose {
+            activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
 
     var streamUrlInput by remember(initialStreamUrl) {
         mutableStateOf(
@@ -2892,6 +2909,126 @@ fun PrismYouTubeLiveStreamerDialog(
                 Toast.makeText(context, "✅ $msg", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    val startDirectStreamClick: () -> Unit = {
+        if (!isYouTubeConnected) {
+            googleSignInLauncher.launch(viewModel.getYouTubeSignInIntent(context))
+        } else {
+            val camGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            if (!camGranted || !micGranted) {
+                mediaPermissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+            }
+            isCreatingBroadcast = true
+            LiveStreamSessionManager.clearError()
+            LiveStreamSessionManager.setStatusText("Creating YouTube Live Broadcast...")
+            viewModel.startDirectYouTubeBroadcast(
+                title = streamTitle,
+                description = streamDescription,
+                resolution = streamQuality.ytResolution
+            ) { res ->
+                isCreatingBroadcast = false
+                if (res.success) {
+                    streamUrlInput = res.watchUrl
+                    onSaveStreamUrl(res.watchUrl)
+                    val started = LiveStreamSessionManager.startRtmpStream(context, res, micGranted)
+                    if (started) {
+                        LiveStreamSessionManager.updateOverlay(streamOverlayLines, showOverlayOnCamera)
+                        val job = viewModel.monitorAndGoLive(res.broadcastId, res.streamId) { live, status ->
+                            LiveStreamSessionManager.updateLiveState(live, status)
+                        }
+                        LiveStreamSessionManager.setMonitorJob(job)
+                        Toast.makeText(context, "📡 Streaming RTMP to YouTube...", Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    LiveStreamSessionManager.setStatusText("DIRECT STREAM STUDIO")
+                    LiveStreamSessionManager.setError(res.errorMessage)
+                }
+            }
+        }
+    }
+
+    val endDirectStreamClick: () -> Unit = {
+        val bid = activeBroadcast?.broadcastId.orEmpty()
+        LiveStreamSessionManager.stopStreamAndRelease(stopPreviewIfIdle = false)
+        if (bid.isNotBlank()) {
+            viewModel.endDirectYouTubeBroadcast(bid)
+        }
+        streamUrlInput = ""
+        onSaveStreamUrl("")
+        Toast.makeText(context, "⏹ YouTube Broadcast ended", Toast.LENGTH_SHORT).show()
+    }
+
+    if (!hasConfirmedOrientation) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = {
+                Text(
+                    text = "🎥 Choose YouTube Live UI",
+                    color = IplGold,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Select how you want to broadcast on YouTube Live (Vertical is selected by default):",
+                        color = Color(0xFFCBD5E1),
+                        fontSize = 12.sp
+                    )
+                    Surface(
+                        onClick = {
+                            LiveStreamSessionManager.setStreamOrientation(cricket.player.auction.data.remote.StreamOrientation.VERTICAL)
+                            hasConfirmedOrientation = true
+                        },
+                        color = Color(0xFF142238),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, IplGold),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("📱 Vertical UI (Portrait • Default)", color = IplGold, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                            Text("Cricbuzz-style bottom scorebug with vertical camera & controls.", color = Color(0xFF94A3B8), fontSize = 11.sp)
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            LiveStreamSessionManager.setStreamOrientation(cricket.player.auction.data.remote.StreamOrientation.HORIZONTAL)
+                            hasConfirmedOrientation = true
+                        },
+                        color = Color(0xFF142238),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, NeonBlue),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("📺 Horizontal UI (Landscape 16:9)", color = NeonBlue, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                            Text("Widescreen TV / CricHeroes-style bottom bar with separate side controls.", color = Color(0xFF94A3B8), fontSize = 11.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        LiveStreamSessionManager.setStreamOrientation(cricket.player.auction.data.remote.StreamOrientation.VERTICAL)
+                        hasConfirmedOrientation = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = IplGold, contentColor = Color.Black)
+                ) {
+                    Text("Use Vertical (Default)", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel", color = Color(0xFF94A3B8))
+                }
+            },
+            containerColor = Color(0xFF0F172A)
+        )
+        return
     }
 
     Dialog(
@@ -2963,7 +3100,32 @@ fun PrismYouTubeLiveStreamerDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!isRtmpStreaming) {
+                            Surface(
+                                onClick = {
+                                    val nextOrient = if (streamOrientation == cricket.player.auction.data.remote.StreamOrientation.VERTICAL) {
+                                        cricket.player.auction.data.remote.StreamOrientation.HORIZONTAL
+                                    } else {
+                                        cricket.player.auction.data.remote.StreamOrientation.VERTICAL
+                                    }
+                                    LiveStreamSessionManager.setStreamOrientation(nextOrient)
+                                },
+                                color = NeonBlue.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, NeonBlue)
+                            ) {
+                                Text(
+                                    text = if (streamOrientation == cricket.player.auction.data.remote.StreamOrientation.HORIZONTAL) "📱 Vertical" else "📺 Horizontal",
+                                    color = NeonBlue,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
                         Surface(
                             onClick = {
                                 LiveStreamSessionManager.toggleMicMuted(context)
@@ -3010,7 +3172,218 @@ fun PrismYouTubeLiveStreamerDialog(
                     }
                 }
 
-                // Bottom Controls + Live Overlay + Direct Google Sign-In & YouTube Broadcast
+                if (streamOrientation == cricket.player.auction.data.remote.StreamOrientation.HORIZONTAL) {
+                    // ==========================================
+                    // 📺 SEPARATE HORIZONTAL LANDSCAPE CONTROLS
+                    // ==========================================
+                    // Left Dock: Account + Quality + Broadcast Details
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 10.dp, top = 54.dp, bottom = 74.dp)
+                            .width(245.dp)
+                            .background(Color.Black.copy(alpha = 0.68f), RoundedCornerShape(12.dp))
+                            .verticalScroll(rememberScrollState())
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (!isYouTubeConnected) {
+                            Button(
+                                onClick = { googleSignInLauncher.launch(viewModel.getYouTubeSignInIntent(context)) },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1F2937)),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("G Sign in (YouTube)", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                            }
+                        } else {
+                            Text(
+                                text = "✅ ${connectedEmail ?: "YouTube Connected"}",
+                                color = BidGreen,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.signOutGoogleAccount {
+                                            googleSignInLauncher.launch(viewModel.getYouTubeSignInIntent(context))
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) {
+                                    Text("Switch", color = NeonBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.signOutGoogleAccount {
+                                            Toast.makeText(context, "👋 Signed out", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) {
+                                    Text("Logout", color = UnsoldRed, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        // Quality Selector
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            cricket.player.auction.data.remote.StreamQuality.entries.forEach { q ->
+                                val selected = streamQuality == q
+                                Surface(
+                                    onClick = {
+                                        if (!isRtmpStreaming) LiveStreamSessionManager.setStreamQuality(q)
+                                        else Toast.makeText(context, "Stop stream first", Toast.LENGTH_SHORT).show()
+                                    },
+                                    color = if (selected) IplGold else Color(0xFF142238),
+                                    shape = RoundedCornerShape(6.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) IplGold else Color(0xFF334155))
+                                ) {
+                                    Text(
+                                        text = if (q == cricket.player.auction.data.remote.StreamQuality.FHD_1080) "1080p FHD" else "720p HD",
+                                        color = if (selected) Color.Black else Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!errorMessage.isNullOrBlank()) {
+                            Text(errorMessage!!, color = Color(0xFFFCA5A5), fontSize = 10.sp)
+                        }
+
+                        if (activeBroadcast?.success == true) {
+                            val b = activeBroadcast!!
+                            Surface(
+                                color = Color(0xFF142238),
+                                shape = RoundedCornerShape(8.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, BidGreen)
+                            ) {
+                                Column(modifier = Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("🔴 Broadcast Linked", color = BidGreen, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp)
+                                    Text(b.watchUrl, color = Color.White, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (b.streamKey.isNotBlank()) {
+                                        TextButton(
+                                            onClick = {
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                cm.setPrimaryClip(ClipData.newPlainText("RTMP", "${b.ingestionAddress}/${b.streamKey}"))
+                                                Toast.makeText(context, "📋 RTMP copied!", Toast.LENGTH_SHORT).show()
+                                            },
+                                            contentPadding = PaddingValues(0.dp),
+                                            modifier = Modifier.height(22.dp)
+                                        ) {
+                                            Text("📋 Copy RTMP Key", color = IplGold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Right Dock: Start/End Live + BG Score Mode + Watch URL + Save
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 10.dp, top = 54.dp, bottom = 74.dp)
+                            .width(230.dp)
+                            .background(Color.Black.copy(alpha = 0.68f), RoundedCornerShape(12.dp))
+                            .verticalScroll(rememberScrollState())
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (activeBroadcast?.success == true || isRtmpStreaming || streamUrlInput.isNotBlank()) {
+                            Button(
+                                onClick = endDirectStreamClick,
+                                colors = ButtonDefaults.buttonColors(containerColor = UnsoldRed, contentColor = Color.White),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth().height(38.dp)
+                            ) {
+                                Text("⏹ End YouTube Stream", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                            }
+                        } else {
+                            Button(
+                                onClick = startDirectStreamClick,
+                                enabled = !isCreatingBroadcast,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF0000), contentColor = Color.White),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth().height(38.dp)
+                            ) {
+                                Text(
+                                    text = if (isCreatingBroadcast) "Starting..." else "🔴 Go Live (16:9)",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
+                        if (onEnableBackgroundCamera != null) {
+                            Button(
+                                onClick = {
+                                    onSaveStreamUrl(streamUrlInput.trim())
+                                    onEnableBackgroundCamera()
+                                    onDismiss()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = NeonBlue, contentColor = Color.Black),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth().height(36.dp)
+                            ) {
+                                Text("📹 BG Score Mode", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = streamUrlInput,
+                            onValueChange = { streamUrlInput = it },
+                            placeholder = { Text("YouTube Watch URL...", fontSize = 10.sp) },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = Color.White),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = IplGold,
+                                unfocusedBorderColor = Color.Gray,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Button(
+                            onClick = {
+                                onSaveStreamUrl(streamUrlInput.trim())
+                                onDismiss()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = BidGreen, contentColor = Color.White),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth().height(36.dp)
+                        ) {
+                            Text("Save & Close", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    // Bottom Center Live Scorebug Preview
+                    if (showOverlayOnCamera) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(0.75f)
+                                .padding(bottom = 6.dp)
+                        ) {
+                            overlayContent()
+                        }
+                    }
+                } else {
+                // Bottom Controls + Live Overlay + Direct Google Sign-In & YouTube Broadcast (VERTICAL UI)
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -3285,6 +3658,7 @@ fun PrismYouTubeLiveStreamerDialog(
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
                 }
             }
         }

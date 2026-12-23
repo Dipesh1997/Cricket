@@ -94,6 +94,11 @@ enum class StreamQuality(
     FHD_1080("1080p Full HD", 1920, 1080, 6000 * 1000, "1080p")
 }
 
+enum class StreamOrientation(val label: String) {
+    VERTICAL("Vertical (9:16)"),
+    HORIZONTAL("Horizontal (16:9)")
+}
+
 data class BroadcastAnimState(
     val kind: BroadcastAnimKind,
     val title: String,
@@ -170,6 +175,9 @@ object LiveStreamSessionManager {
 
     private val _streamQuality = MutableStateFlow(StreamQuality.FHD_1080)
     val streamQuality: StateFlow<StreamQuality> = _streamQuality.asStateFlow()
+
+    private val _streamOrientation = MutableStateFlow(StreamOrientation.VERTICAL)
+    val streamOrientation: StateFlow<StreamOrientation> = _streamOrientation.asStateFlow()
 
     private val connectChecker = object : ConnectChecker {
         override fun onConnectionStarted(url: String) {
@@ -268,6 +276,14 @@ object LiveStreamSessionManager {
         }
     }
 
+    fun setStreamOrientation(orientation: StreamOrientation) {
+        _streamOrientation.value = orientation
+        val cam = rtmpCamera
+        if (cam != null) {
+            runCatching { applyOverlayToCamera(cam) }
+        }
+    }
+
     fun attachOpenGlView(openGlView: OpenGlView, context: Context) {
         val existing = rtmpCamera
         val quality = _streamQuality.value
@@ -334,7 +350,11 @@ object LiveStreamSessionManager {
                         }
                     }
                 }
-                val rotation = runCatching { CameraHelper.getCameraOrientation(context) }.getOrDefault(0)
+                val rotation = if (_streamOrientation.value == StreamOrientation.HORIZONTAL) {
+                    0
+                } else {
+                    runCatching { CameraHelper.getCameraOrientation(context) }.getOrDefault(0)
+                }
                 val q = _streamQuality.value
                 val videoOk = (q == StreamQuality.FHD_1080 && cam.prepareVideo(q.width, q.height, 30, q.bitrateBps, rotation)) ||
                     cam.prepareVideo(StreamQuality.HD_720.width, StreamQuality.HD_720.height, 30, StreamQuality.HD_720.bitrateBps, rotation) ||
@@ -905,9 +925,15 @@ object LiveStreamSessionManager {
             }
             val matchBug = lastMatchScorebug
             if (showOverlay && matchBug != null) {
-                filter.setImage(buildMatchScorebugBitmap(matchBug, activeAnim, statsCarouselIndex))
-                filter.setScale(98f, 44f)
-                filter.setPosition(TranslateTo.BOTTOM)
+                if (_streamOrientation.value == StreamOrientation.HORIZONTAL) {
+                    filter.setImage(buildHorizontalMatchScorebugBitmap(matchBug, activeAnim, statsCarouselIndex))
+                    filter.setScale(98f, 28f)
+                    filter.setPosition(TranslateTo.BOTTOM)
+                } else {
+                    filter.setImage(buildMatchScorebugBitmap(matchBug, activeAnim, statsCarouselIndex))
+                    filter.setScale(98f, 44f)
+                    filter.setPosition(TranslateTo.BOTTOM)
+                }
             } else {
                 val bmp = if (showOverlay && lastOverlayLines.isNotEmpty()) {
                     buildBroadcastOverlayBitmap(lastOverlayLines)
@@ -919,6 +945,177 @@ object LiveStreamSessionManager {
                 filter.setPosition(TranslateTo.BOTTOM)
             }
         }
+    }
+
+    private fun buildHorizontalMatchScorebugBitmap(
+        s: MatchScorebugSnapshot,
+        anim: BroadcastAnimState? = null,
+        carouselIdx: Int = 0
+    ): Bitmap {
+        val w = 1280
+        val h = 320
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val boldItalic = Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
+
+        // 1. Optional Animated Pop-up Banner at Top (y = 4..86)
+        if (anim != null) {
+            val elapsed = (System.currentTimeMillis() - anim.startTimeMs).coerceAtLeast(0L)
+            val progress = (elapsed.toFloat() / anim.durationMs.toFloat()).coerceIn(0f, 1f)
+            val alphaFactor = when {
+                progress < 0.14f -> (progress / 0.14f)
+                progress > 0.84f -> ((1f - progress) / 0.16f)
+                else -> 1f
+            }.coerceIn(0f, 1f)
+            val slideY = when {
+                progress < 0.14f -> (1f - progress / 0.14f) * 20f
+                progress > 0.84f -> ((progress - 0.84f) / 0.16f) * 16f
+                else -> 0f
+            }
+            val (bgRgb, accentRgb) = when (anim.kind) {
+                BroadcastAnimKind.FOUR -> Triple(15, 36, 92) to Triple(56, 189, 248)
+                BroadcastAnimKind.SIX -> Triple(76, 29, 8) to Triple(250, 204, 21)
+                BroadcastAnimKind.WICKET -> Triple(88, 12, 24) to Triple(248, 113, 113)
+                BroadcastAnimKind.FIFTY -> Triple(14, 58, 42) to Triple(74, 222, 128)
+                BroadcastAnimKind.HUNDRED -> Triple(68, 44, 6) to Triple(253, 224, 71)
+                BroadcastAnimKind.TARGET_CHASE -> Triple(15, 48, 66) to Triple(45, 212, 191)
+                BroadcastAnimKind.VICTORY -> Triple(12, 54, 34) to Triple(250, 204, 21)
+            }
+            val bAlpha = (alphaFactor * 245).toInt().coerceIn(0, 255)
+            val bRect = RectF(180f, 4f + slideY, w - 180f, 84f + slideY)
+            canvas.drawRoundRect(bRect, 14f, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(bAlpha, bgRgb.first, bgRgb.second, bgRgb.third)
+            })
+            canvas.drawRoundRect(bRect, 14f, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(bAlpha, accentRgb.first, accentRgb.second, accentRgb.third)
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+            })
+            canvas.drawText(anim.title, w / 2f, 40f + slideY, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(bAlpha, accentRgb.first, accentRgb.second, accentRgb.third)
+                textSize = 28f
+                typeface = bold
+                textAlign = Paint.Align.CENTER
+            })
+            canvas.drawText(anim.subtitle, w / 2f, 70f + slideY, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(bAlpha, 255, 255, 255)
+                textSize = 18f
+                typeface = bold
+                textAlign = Paint.Align.CENTER
+            })
+        }
+
+        // 2. 5-Second Key Stats Carousel Strip (y = 92..124)
+        val (badgeTxt, badgeCol, statTxt) = when (carouselIdx % 3) {
+            0 -> Triple("🏏 TOP BATTER", android.graphics.Color.rgb(37, 99, 235), "HIGHEST RUNS: ${s.topBatterStat.ifBlank { "${s.strikerName.uppercase()} • ${s.strikerRuns} (${s.strikerBalls}B)" }}")
+            1 -> Triple("🎯 TOP BOWLER", android.graphics.Color.rgb(190, 18, 60), "HIGHEST WICKETS: ${s.topBowlerStat.ifBlank { "${s.bowlerName.uppercase()} • ${s.bowlerFigures}" }}")
+            else -> if (s.currentInnings == 2) {
+                Triple("🔥 CHASE", android.graphics.Color.rgb(217, 119, 6), "TARGET ${s.targetRuns} • NEED ${s.needRuns} IN ${s.ballsRemaining}B • RRR ${s.rrr}")
+            } else {
+                Triple("📊 LIVE STATS", android.graphics.Color.rgb(22, 163, 74), "${s.matchTagLabel.uppercase()} • ${s.battingTeamShort} ${s.runs}/${s.wickets} (${s.oversStr}/${s.totalOvers}) • CRR ${s.crr}")
+            }
+        }
+        canvas.drawRoundRect(RectF(140f, 92f, w - 140f, 122f), 8f, 8f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(228, 12, 22, 46)
+        })
+        canvas.drawRoundRect(RectF(146f, 95f, 310f, 119f), 6f, 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badgeCol })
+        canvas.drawText(badgeTxt, 228f, 112f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE; textSize = 14f; typeface = bold; textAlign = Paint.Align.CENTER
+        })
+        canvas.drawText(statTxt.take(78), 324f, 113f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(250, 204, 21); textSize = 15f; typeface = bold
+        })
+
+        // 3. CricHeroes-Style Horizontal Scorebug (y = 132..308)
+        // Top Row: Striker Wing | Center Score Pod | Non-Striker Wing
+        val wingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(245, 166, 35) }
+        val darkWingText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(17, 24, 39); textSize = 24f; typeface = bold }
+        val darkWingScore = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(17, 24, 39); textSize = 24f; typeface = bold; textAlign = Paint.Align.RIGHT }
+
+        // Left Striker Wing
+        canvas.drawRoundRect(RectF(16f, 134f, 430f, 192f), 10f, 10f, wingPaint)
+        canvas.drawText("▸ ${s.strikerName.uppercase().take(15)}", 30f, 172f, darkWingText)
+        canvas.drawText("${s.strikerRuns} (${s.strikerBalls})*", 416f, 172f, darkWingScore)
+
+        // Right Non-Striker Wing
+        canvas.drawRoundRect(RectF(850f, 134f, w - 16f, 192f), 10f, 10f, wingPaint)
+        if (s.nonStrikerName.startsWith("NO NON-STRIKER")) {
+            canvas.drawText("⚡ SOLO (LAST MAN)", 866f, 172f, darkWingText)
+        } else if (s.nonStrikerName.isNotBlank()) {
+            canvas.drawText(s.nonStrikerName.uppercase().take(15), 866f, 172f, darkWingText)
+            canvas.drawText("${s.nonStrikerRuns} (${s.nonStrikerBalls})", w - 30f, 172f, darkWingScore)
+        }
+
+        // Center Score Pod (White pill flanked by Team Short badges)
+        canvas.drawRoundRect(RectF(424f, 134f, 856f, 206f), 10f, 10f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(234, 88, 12)
+        })
+        canvas.drawText(s.battingTeamShort.uppercase().take(4), 454f, 178f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE; textSize = 22f; typeface = bold; textAlign = Paint.Align.CENTER
+        })
+        canvas.drawText(s.bowlingTeamShort.uppercase().take(4), 826f, 178f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE; textSize = 22f; typeface = bold; textAlign = Paint.Align.CENTER
+        })
+        canvas.drawRoundRect(RectF(486f, 138f, 794f, 200f), 8f, 8f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+        })
+        canvas.drawText("${s.runs}-${s.wickets} / ${s.oversStr} (${s.totalOvers})", 640f, 180f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(15, 23, 42); textSize = 30f; typeface = bold; textAlign = Paint.Align.CENTER
+        })
+
+        // Bottom Strip (y = 206..268): This Over | CRR/Target Pod | Bowler
+        canvas.drawRoundRect(RectF(16f, 206f, w - 16f, 270f), 10f, 10f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(242, 241, 245, 249)
+        })
+        canvas.drawRoundRect(RectF(16f, 270f, w - 16f, 286f), 6f, 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(234, 88, 12)
+        })
+
+        // Left: This Over + 6 balls
+        canvas.drawText("This Over", 30f, 246f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(30, 41, 59); textSize = 21f; typeface = bold
+        })
+        val ballsToDraw = s.thisOverBalls.takeLast(6)
+        for (i in 0 until 6) {
+            val cx = 166f + i * 44f
+            val cy = 238f
+            val b = ballsToDraw.getOrNull(i)
+            val fillCol = when (b?.kind) {
+                "WICKET" -> android.graphics.Color.rgb(220, 38, 38)
+                "FOUR" -> android.graphics.Color.rgb(37, 99, 235)
+                "SIX" -> android.graphics.Color.rgb(217, 119, 6)
+                "EXTRA" -> android.graphics.Color.rgb(147, 51, 234)
+                "RUN" -> android.graphics.Color.rgb(51, 65, 85)
+                "DOT" -> android.graphics.Color.rgb(100, 116, 139)
+                else -> android.graphics.Color.rgb(203, 213, 225)
+            }
+            canvas.drawCircle(cx, cy, 17f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillCol })
+            canvas.drawText(b?.label ?: "", cx, cy + 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE; textSize = 15f; typeface = bold; textAlign = Paint.Align.CENTER
+            })
+        }
+
+        // Center CRR / Target Pod
+        canvas.drawRoundRect(RectF(460f, 208f, 820f, 266f), 10f, 10f, wingPaint)
+        val centerInfo = if (s.currentInnings == 2) {
+            "TARGET ${s.targetRuns} • NEED ${s.needRuns} • RRR ${s.rrr}"
+        } else {
+            "CRR: ${s.crr}  •  ${s.matchTagLabel.uppercase()}"
+        }
+        canvas.drawText(centerInfo.take(36), 640f, 245f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(17, 24, 39); textSize = 19f; typeface = bold; textAlign = Paint.Align.CENTER
+        })
+
+        // Right: Bowler + Figures
+        canvas.drawText(s.bowlerName.uppercase().take(18), 850f, 246f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(15, 23, 42); textSize = 22f; typeface = boldItalic
+        })
+        canvas.drawText("${s.bowlerFigures} (${s.bowlerEcon})", w - 30f, 246f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(15, 23, 42); textSize = 21f; typeface = bold; textAlign = Paint.Align.RIGHT
+        })
+
+        return bmp
     }
 
     private fun buildMatchScorebugBitmap(
