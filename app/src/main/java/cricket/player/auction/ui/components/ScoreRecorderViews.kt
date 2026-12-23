@@ -2857,7 +2857,11 @@ fun PrismYouTubeLiveStreamerDialog(
     }
 
     DisposableEffect(streamOrientation, hasConfirmedOrientation) {
-        val activity = context as? android.app.Activity
+        var ctx: Context = context
+        while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) {
+            ctx = ctx.baseContext
+        }
+        val activity = ctx as? android.app.Activity
         if (hasConfirmedOrientation && streamOrientation == cricket.player.auction.data.remote.StreamOrientation.HORIZONTAL) {
             activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
