@@ -120,7 +120,7 @@ fun ScoreRecorderScreen(
     DisposableEffect(Unit) {
         onDispose { onLiveMatchViewingChanged(false) }
     }
-    var scorerUiMode by remember { mutableStateOf("MODERN") } // "MODERN" (50/50 Split), "CLASSIC" (Crichunt), "SPECTATOR" (Cricbuzz Preview)
+    var scorerUiMode by remember { mutableStateOf("CLASSIC") } // "CLASSIC" (Vertical Default), "MODERN" (50/50 Split), "SPECTATOR" (Cricbuzz Preview)
     var matchFilter by remember { mutableStateOf("ALL") }
     var showCreateMatchModal by remember { mutableStateOf(false) }
     var showCoinTossModal by remember { mutableStateOf(false) }
@@ -1148,8 +1148,8 @@ fun ScoreRecorderScreen(
                         }
 
                         val modeOptions = listOf(
-                            "MODERN" to "Split 50/50",
                             "CLASSIC" to "Classic",
+                            "MODERN" to "Split 50/50",
                             "SPECTATOR" to "👁 Spectator"
                         )
                         modeOptions.forEach { (modeKey, modeLabel) ->
