@@ -14,8 +14,8 @@ android {
         applicationId = "cricket.player.auction"
         minSdk = 29
         targetSdk = 36
-        versionCode = 70
-        versionName = "2.61"
+        versionCode = 71
+        versionName = "2.62"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
