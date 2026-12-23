@@ -74,7 +74,10 @@ fun extractYouTubeVideoId(input: String): String? {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
+fun ScoreRecorderScreen(
+    viewModel: AuctionViewModel,
+    onLiveMatchViewingChanged: (Boolean) -> Unit = {}
+) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val activeTournament by viewModel.activeTournament.collectAsState()
@@ -111,6 +114,12 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
     }
 
     var isViewingLiveMatch by remember { mutableStateOf(false) }
+    LaunchedEffect(isViewingLiveMatch, activeMatch) {
+        onLiveMatchViewingChanged(isViewingLiveMatch && activeMatch != null)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onLiveMatchViewingChanged(false) }
+    }
     var scorerUiMode by remember { mutableStateOf("CLASSIC") } // "CLASSIC" (Crichunt), "MODERN" (Current), "SPECTATOR" (Cricbuzz Preview)
     var matchFilter by remember { mutableStateOf("ALL") }
     var showCreateMatchModal by remember { mutableStateOf(false) }
@@ -1056,6 +1065,25 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                                 softWrap = false,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                             )
+                        }
+
+                        if (canScore) {
+                            Surface(
+                                onClick = { showChangeBowlerModal = true },
+                                color = if (bowler == null) UnsoldRed.copy(alpha = 0.22f) else surfaceBg,
+                                shape = RoundedCornerShape(6.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, if (bowler == null) UnsoldRed else themeAccent)
+                            ) {
+                                Text(
+                                    text = "🎯 ${bowler?.name?.take(12) ?: "Bowler"}",
+                                    color = if (bowler == null) Color(0xFFFCA5A5) else themeAccent,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                )
+                            }
                         }
 
                         if (isBackgroundCameraOn || isRtmpStreaming) {
@@ -3032,24 +3060,58 @@ fun ScoreRecorderScreen(viewModel: AuctionViewModel) {
                 }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("The over is complete! Strike has been rotated automatically.", color = textMain, fontSize = 13.sp)
-                    Text("Select new bowler for the next over from ${bowlingTeam?.name ?: "bowling team"}:", color = textSub, fontSize = 12.sp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("The over is complete! Strike has been rotated automatically.", color = textMain, fontSize = 12.sp)
+                    Text("Select new bowler from ${bowlingTeam?.name ?: "bowling team"}:", color = textSub, fontSize = 11.sp, fontWeight = FontWeight.Bold)
 
-                    DropdownPlayerPicker(
-                        selectedPlayer = bowler,
-                        players = eligibleBowlers,
-                        onPlayerSelected = {
-                            bowlerId = it.id
+                    if (eligibleBowlers.isEmpty()) {
+                        Text("⚠️ No bowlers found in this team squad.", color = UnsoldRed, fontSize = 12.sp)
+                    } else {
+                        eligibleBowlers.forEach { b ->
+                            val isSelected = bowlerId == b.id
+                            Surface(
+                                onClick = { bowlerId = b.id },
+                                color = if (isSelected) themeAccent.copy(alpha = 0.22f) else surfaceBg,
+                                shape = RoundedCornerShape(8.dp),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (isSelected) themeAccent else textSub.copy(alpha = 0.35f)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "⚾ ${b.name}",
+                                        color = textMain,
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (isSelected) {
+                                        Text("✓ SELECTED", color = themeAccent, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                    }
+                                }
+                            }
                         }
-                    )
+                    }
+
                     if (lastCompletedOverBowlerId != null) {
                         val prevBowlerName = bowlingPlayers.find { it.id == lastCompletedOverBowlerId }?.name
                         if (prevBowlerName != null) {
                             Text(
-                                text = "ℹ️ $prevBowlerName just bowled the last over (cannot bowl consecutive overs).",
+                                text = "ℹ️ $prevBowlerName bowled the last over (cannot bowl consecutive overs).",
                                 color = textSub,
-                                fontSize = 11.sp
+                                fontSize = 10.sp
                             )
                         }
                     }

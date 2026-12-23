@@ -133,9 +133,16 @@ fun MainAppStructure(viewModel: AuctionViewModel) {
         )
     }
 
+    var isScorerLiveMatchOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(currentRoute) {
+        if (currentRoute != Screen.Scorer.route) isScorerLiveMatchOpen = false
+    }
+    val hideChromeForLiveScorer = currentRoute == Screen.Scorer.route && isScorerLiveMatchOpen
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
+            if (!hideChromeForLiveScorer) {
             TopAppBar(
                 title = {
                     Row(
@@ -261,10 +268,11 @@ fun MainAppStructure(viewModel: AuctionViewModel) {
                     titleContentColor = accentColor
                 )
             )
+            }
         },
         bottomBar = {
             // Clean up: Bottom Navigation ONLY appears inside sub-pages/tournament workspace!
-            if (!isHomeScreen && currentRoute != Screen.IplArchive.route) {
+            if (!isHomeScreen && currentRoute != Screen.IplArchive.route && !hideChromeForLiveScorer) {
                 NavigationBar(
                     containerColor = topBarContainer,
                     contentColor = if (isDarkTheme) Color.White else LightPitchText
@@ -388,7 +396,10 @@ fun MainAppStructure(viewModel: AuctionViewModel) {
                 ListsScreen(viewModel = viewModel, initialTab = "mvp")
             }
             composable(Screen.Scorer.route) {
-                ScoreRecorderScreen(viewModel = viewModel)
+                ScoreRecorderScreen(
+                    viewModel = viewModel,
+                    onLiveMatchViewingChanged = { isScorerLiveMatchOpen = it }
+                )
             }
             composable(Screen.Settings.route) {
                 SettingsScreen(viewModel = viewModel)
