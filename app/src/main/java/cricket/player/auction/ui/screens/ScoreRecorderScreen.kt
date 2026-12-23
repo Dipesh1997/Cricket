@@ -2779,8 +2779,7 @@ fun ScoreRecorderScreen(
                 TextButton(onClick = { showDirectEndMatchModal = false }) {
                     Text("Cancel", color = Color.Gray)
                 }
-            },
-            containerColor = cardBg
+            }
         )
     }
 
@@ -2823,8 +2822,9 @@ fun ScoreRecorderScreen(
     // --- Manual Match Controls Modal (Retired, Declare, Change Striker, Penalty) ---
     if (showManualOptionsModal && activeMatch != null) {
         val m = activeMatch!!
-        AlertDialog(
+        AdaptiveScoreDialog(
             onDismissRequest = { showManualOptionsModal = false },
+            containerColor = cardBg,
             title = { Text("⚙️ Manual Match Controls", color = themeAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2892,8 +2892,7 @@ fun ScoreRecorderScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showManualOptionsModal = false }) { Text("Close", color = textSub) }
-            },
-            containerColor = cardBg
+            }
         )
     }
 
@@ -3041,17 +3040,15 @@ fun ScoreRecorderScreen(
             val filtered = bowlingPlayers.filter { it.id != lastCompletedOverBowlerId }
             if (filtered.isNotEmpty()) filtered else bowlingPlayers
         }
-        AlertDialog(
+        AdaptiveScoreDialog(
             onDismissRequest = {
                 // Pause scoring on dismiss / back press
                 showChangeBowlerModal = false
                 bowlerId = null
                 Toast.makeText(context, "⏸️ Scoring paused. Select bowler when ready to resume.", Toast.LENGTH_SHORT).show()
             },
-            properties = DialogProperties(
-                dismissOnBackPress = true,
-                dismissOnClickOutside = false
-            ),
+            containerColor = cardBg,
+            dismissOnClickOutside = false,
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(imageVector = Icons.Default.SportsCricket, contentDescription = null, tint = IplGold)
@@ -3144,8 +3141,7 @@ fun ScoreRecorderScreen(
                 ) {
                     Text("Back / Pause ⏸️", color = textSub, fontWeight = FontWeight.Bold)
                 }
-            },
-            containerColor = cardBg
+            }
         )
     }
 
@@ -3934,8 +3930,7 @@ fun ScoreRecorderScreen(
                 TextButton(onClick = { showCreateMatchModal = false }) {
                     Text("Cancel", color = Color.Gray)
                 }
-            },
-            containerColor = cardBg
+            }
         )
     }
 
@@ -4019,8 +4014,10 @@ fun ScoreRecorderScreen(
             }
         }
 
-        AlertDialog(
+        val isLandscapeWicket = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        AdaptiveScoreDialog(
             onDismissRequest = { showWicketModal = false },
+            containerColor = cardBg,
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(imageVector = Icons.Default.Cancel, contentDescription = null, tint = UnsoldRed, modifier = Modifier.size(22.dp))
@@ -4029,140 +4026,150 @@ fun ScoreRecorderScreen(
                 }
             },
             text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 440.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // 1. WHICH BATSMAN GOT OUT?
-                    Text("1. Which Batsman Got Out? (Tap to select)", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Striker option
-                        val isStrikerSelected = dismissedPlayerId == strikerId
-                        Surface(
-                            onClick = { dismissedPlayerId = strikerId ?: "" },
-                            color = if (isStrikerSelected) UnsoldRed.copy(alpha = 0.25f) else StadiumSurface,
-                            border = androidx.compose.foundation.BorderStroke(1.5.dp, if (isStrikerSelected) UnsoldRed else Color.Transparent),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
+                val leftPane: @Composable () -> Unit = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("1. Which Batsman Got Out?", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(modifier = Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("🏏 STRIKER", color = if (isStrikerSelected) UnsoldRed else Color.Gray, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(striker?.name ?: "Striker", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                            val isStrikerSelected = dismissedPlayerId == strikerId
+                            Surface(
+                                onClick = { dismissedPlayerId = strikerId ?: "" },
+                                color = if (isStrikerSelected) UnsoldRed.copy(alpha = 0.25f) else surfaceBg,
+                                border = androidx.compose.foundation.BorderStroke(1.5.dp, if (isStrikerSelected) UnsoldRed else textSub.copy(alpha = 0.3f)),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("🏏 STRIKER", color = if (isStrikerSelected) UnsoldRed else textSub, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(striker?.name ?: "Striker", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            val isNonStrikerSelected = dismissedPlayerId == nonStrikerId
+                            Surface(
+                                onClick = { dismissedPlayerId = nonStrikerId ?: "" },
+                                color = if (isNonStrikerSelected) UnsoldRed.copy(alpha = 0.25f) else surfaceBg,
+                                border = androidx.compose.foundation.BorderStroke(1.5.dp, if (isNonStrikerSelected) UnsoldRed else textSub.copy(alpha = 0.3f)),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("👤 NON-STRIKER", color = if (isNonStrikerSelected) UnsoldRed else textSub, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(nonStriker?.name ?: "Non-Striker", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
 
-                        // Non-Striker option
-                        val isNonStrikerSelected = dismissedPlayerId == nonStrikerId
-                        Surface(
-                            onClick = { dismissedPlayerId = nonStrikerId ?: "" },
-                            color = if (isNonStrikerSelected) UnsoldRed.copy(alpha = 0.25f) else StadiumSurface,
-                            border = androidx.compose.foundation.BorderStroke(1.5.dp, if (isNonStrikerSelected) UnsoldRed else Color.Transparent),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column(modifier = Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("👤 NON-STRIKER", color = if (isNonStrikerSelected) UnsoldRed else Color.Gray, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(nonStriker?.name ?: "Non-Striker", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
-                            }
-                        }
-                    }
-
-                    // 2. DISMISSAL METHOD
-                    Text("2. Dismissal Method", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(DismissalType.values()) { type ->
-                            FilterChip(
-                                selected = dismissalType == type,
-                                onClick = { dismissalType = type },
-                                label = { Text(type.label, fontSize = 11.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = UnsoldRed,
-                                    selectedLabelColor = Color.White,
-                                    containerColor = StadiumSurface,
-                                    labelColor = Color.White
-                                )
-                            )
-                        }
-                    }
-
-                    // 3. ALL OUT OR NEXT BATSMAN
-                    if (isAllOut || availableNextBatsmen.isEmpty()) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = UnsoldRed.copy(alpha = 0.2f)),
-                            border = androidx.compose.foundation.BorderStroke(1.5.dp, UnsoldRed),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text("🏁 ALL OUT! ($wicketsAfterThis / $allOutWickets Wickets)", color = UnsoldRed, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = if (currentInnings == 1) {
-                                        "Innings 1 will conclude immediately and ${bowlingTeam?.name ?: "Opponent"} will begin batting to chase the target!"
-                                    } else {
-                                        "Innings 2 concluded! Match result will be calculated automatically."
-                                    },
-                                    color = textMain,
-                                    fontSize = 11.sp
+                        Text("2. Dismissal Method", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(DismissalType.values()) { type ->
+                                FilterChip(
+                                    selected = dismissalType == type,
+                                    onClick = { dismissalType = type },
+                                    label = { Text(type.label, fontSize = 11.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = UnsoldRed,
+                                        selectedLabelColor = Color.White,
+                                        containerColor = surfaceBg,
+                                        labelColor = textMain
+                                    )
                                 )
                             }
                         }
-                    } else {
-                        Text("3. Select Incoming Batsman", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
 
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 140.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(availableNextBatsmen) { player ->
-                                val isSelected = selectedNextBatsmanId == player.id
-                                Surface(
-                                    onClick = { selectedNextBatsmanId = player.id },
-                                    color = if (isSelected) IplGold.copy(alpha = 0.25f) else StadiumSurface,
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, if (isSelected) IplGold else Color.Transparent),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                val rightPane: @Composable () -> Unit = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (isAllOut || availableNextBatsmen.isEmpty()) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = UnsoldRed.copy(alpha = 0.2f)),
+                                border = androidx.compose.foundation.BorderStroke(1.5.dp, UnsoldRed),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text("🏁 ALL OUT! ($wicketsAfterThis / $allOutWickets Wickets)", color = UnsoldRed, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = if (currentInnings == 1) {
+                                            "Innings 1 will conclude immediately and ${bowlingTeam?.name ?: "Opponent"} will bat next!"
+                                        } else {
+                                            "Innings 2 concluded! Match result will be calculated automatically."
+                                        },
+                                        color = textMain,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        } else {
+                            Text("3. Select Incoming Batsman", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = if (isLandscapeWicket) 180.dp else 140.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(availableNextBatsmen) { player ->
+                                    val isSelected = selectedNextBatsmanId == player.id
+                                    Surface(
+                                        onClick = { selectedNextBatsmanId = player.id },
+                                        color = if (isSelected) IplGold.copy(alpha = 0.25f) else surfaceBg,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, if (isSelected) IplGold else textSub.copy(alpha = 0.25f)),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(24.dp)
-                                                .clip(CircleShape)
-                                                .background(if (isDarkTheme) StadiumDark else LightPitchSurface)
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            DriveImage(
-                                                url = player.imageUrl,
-                                                contentDescription = player.name,
-                                                modifier = Modifier.fillMaxSize(),
-                                                fallbackIcon = getPlayerPlaceholderIcon(player.id, player.name)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(player.name, color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                            Text(player.role.label, color = Color.Gray, fontSize = 10.sp)
-                                        }
-                                        if (isSelected) {
-                                            Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null, tint = IplGold, modifier = Modifier.size(16.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(24.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (isDarkTheme) StadiumDark else LightPitchSurface)
+                                            ) {
+                                                DriveImage(
+                                                    url = player.imageUrl,
+                                                    contentDescription = player.name,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    fallbackIcon = getPlayerPlaceholderIcon(player.id, player.name)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(player.name, color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                Text(player.role.label, color = textSub, fontSize = 10.sp)
+                                            }
+                                            if (isSelected) {
+                                                Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null, tint = IplGold, modifier = Modifier.size(16.dp))
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
+                    }
+                }
+
+                if (isLandscapeWicket) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) { leftPane() }
+                        Box(modifier = Modifier.weight(1f)) { rightPane() }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        leftPane()
+                        rightPane()
                     }
                 }
             },
@@ -4234,8 +4241,7 @@ fun ScoreRecorderScreen(
                 TextButton(onClick = { showWicketModal = false }) {
                     Text("Cancel", color = Color.Gray)
                 }
-            },
-            containerColor = cardBg
+            }
         )
     }
 
@@ -5473,6 +5479,77 @@ fun DropdownTeamPicker(
                         expanded = false
                     }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun AdaptiveScoreDialog(
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+    containerColor: Color,
+    dismissOnClickOutside: Boolean = true
+) {
+    val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    if (!isLandscape) {
+        AlertDialog(
+            onDismissRequest = onDismissRequest,
+            properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = dismissOnClickOutside),
+            title = title,
+            text = text,
+            confirmButton = confirmButton,
+            dismissButton = dismissButton,
+            containerColor = containerColor
+        )
+    } else {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = onDismissRequest,
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnBackPress = true,
+                dismissOnClickOutside = dismissOnClickOutside
+            )
+        ) {
+            Surface(
+                color = containerColor,
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                modifier = Modifier
+                    .fillMaxWidth(0.90f)
+                    .widthIn(max = 720.dp)
+                    .heightIn(max = 335.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    title()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        text()
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (dismissButton != null) {
+                            dismissButton()
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        confirmButton()
+                    }
+                }
             }
         }
     }
