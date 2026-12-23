@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 class LocalCricketRepository(context: Context) {
@@ -120,12 +121,9 @@ class LocalCricketRepository(context: Context) {
             val cleanedSet = mutableSetOf<String>()
             cleanedSet.addAll(demoIds)
 
-            remoteDeviceTourneys.forEach { (tId, role) ->
-                val tourney = _tournaments.value.find { it.id == tId }
-                if (tourney != null && tourney.creatorDeviceId.isNotBlank() && tourney.creatorDeviceId != firebaseRepo.deviceId && role == "ADMIN") {
-                    // Contaminated foreign tournament - prune from this device's remote list
-                    firebaseRepo.removeDeviceTournament(tId)
-                } else {
+            // Keep all remote tournaments claimed/joined by this device (including co-admin tournaments!)
+            remoteDeviceTourneys.forEach { (tId, _) ->
+                if (!isDemoOrOffline(tId)) {
                     cleanedSet.add(tId)
                 }
             }
@@ -149,30 +147,7 @@ class LocalCricketRepository(context: Context) {
             _activeTournamentId.value = schema.activeTournamentId.ifEmpty { schema.tournaments.firstOrNull()?.id ?: "" }
             _activePlayerId.value = schema.activePlayerId ?: schema.players.firstOrNull()?.id
             _activeMatchId.value = schema.activeMatchId ?: schema.matches.firstOrNull()?.id
-
-            // Clean up any tournaments in local deviceTourneyManager that belong to foreign devices
-            val currentMyIds = deviceTourneyManager.getMyTournamentIds()
-            val validLocalIds = currentMyIds.filter { tId ->
-                val tourney = schema.tournaments.find { it.id == tId }
-                if (tourney != null && tourney.creatorDeviceId.isNotBlank() && tourney.creatorDeviceId != firebaseRepo.deviceId) {
-                    val role = deviceTourneyManager.getTournamentRole(tId)
-                    role != "ADMIN"
-                } else {
-                    true
-                }
-            }.toSet()
-            if (validLocalIds != currentMyIds) {
-                deviceTourneyManager.setMyTournaments(validLocalIds)
-                _myTournamentIds.value = validLocalIds
-            }
-
-            // CRITICAL: Only push to Firebase if local database actually has valid non-legacy data.
-            // On fresh install / after reinstall, local schema is empty.
-            // Pushing an empty schema would wipe out the user's existing cloud data!
-            val nonLegacyTourneys = schema.tournaments.filterNot { isDemoOrOffline(it.id) || it.id == "t1" || it.id == "tournament_1" || it.name.equals("IPL 2026 Mega Auction", ignoreCase = true) }
-            if (nonLegacyTourneys.isNotEmpty()) {
-                firebaseRepo.syncDatabaseToFirebase(schema.copy(tournaments = nonLegacyTourneys))
-            }
+            // Note: Do NOT push stale local disk cache to Firebase on startup before remote listeners deliver cloud state.
         }
     }
 
@@ -201,42 +176,24 @@ class LocalCricketRepository(context: Context) {
             }
             _myTournamentIds.value = deviceTourneyManager.getMyTournamentIds()
         } else {
-            // Merge: remote updates override matching IDs, local-only entities are preserved.
-            // Protect local SOLD state and spent purse against being overwritten by stale/lagging remote snapshots.
-            val localPlayersMap = _players.value.associateBy { it.id }
-            val mergedPlayers = (remoteSchema.players.map { rPlayer ->
-                val localP = localPlayersMap[rPlayer.id]
-                if (localP != null) {
-                    if (localP.status == PlayerStatus.SOLD && (rPlayer.status != PlayerStatus.SOLD || rPlayer.soldToTeamId.isNullOrBlank())) {
-                        localP
-                    } else if (localP.currentBid > rPlayer.currentBid) {
-                        localP
-                    } else {
-                        rPlayer
-                    }
-                } else {
-                    rPlayer
-                }
-            } + _players.value).distinctBy { it.id }
+            // Authoritative per-tournament cloud merge:
+            // For any tournament present in remoteSchema, replace its entities from remote so cross-device edits & deletions sync cleanly.
+            val remoteTourneyIds = remoteTournaments.map { it.id }.toSet()
+            val localOtherTourneys = currentTournaments.filter { it.id !in remoteTourneyIds }
+            val localOtherTeams = _teams.value.filter { it.tournamentId !in remoteTourneyIds }
+            val localOtherPlayers = _players.value.filter { it.tournamentId !in remoteTourneyIds }
+            val localOtherMatches = _matches.value.filter { it.tournamentId !in remoteTourneyIds }
+            val localOtherMatchIds = localOtherMatches.map { it.id }.toSet()
+            val localOtherBallRecords = _ballRecords.value.filter { it.matchId in localOtherMatchIds }
+            val localOtherPlayerIds = localOtherPlayers.map { it.id }.toSet()
+            val localOtherBids = _bids.value.filter { it.playerId in localOtherPlayerIds }
 
-            val localTeamsMap = _teams.value.associateBy { it.id }
-            val mergedTeams = (remoteSchema.teams.map { rTeam ->
-                val localT = localTeamsMap[rTeam.id]
-                if (localT != null) {
-                    if (localT.spentPurse > rTeam.spentPurse) {
-                        rTeam.copy(spentPurse = localT.spentPurse)
-                    } else {
-                        rTeam
-                    }
-                } else {
-                    rTeam
-                }
-            } + _teams.value).distinctBy { it.id }
-
-            val mergedTourneys = (remoteTournaments + currentTournaments).distinctBy { it.id }
-            val mergedBids = (remoteSchema.bids + _bids.value).distinctBy { it.id }
-            val mergedMatches = (remoteSchema.matches + _matches.value).distinctBy { it.id }
-            val mergedBallRecords = (remoteSchema.ballRecords + _ballRecords.value).distinctBy { it.id }
+            val mergedTourneys = (remoteTournaments + localOtherTourneys).distinctBy { it.id }
+            val mergedTeams = (remoteSchema.teams + localOtherTeams).distinctBy { it.id }
+            val mergedPlayers = (remoteSchema.players + localOtherPlayers).distinctBy { it.id }
+            val mergedMatches = (remoteSchema.matches + localOtherMatches).distinctBy { it.id }
+            val mergedBallRecords = (remoteSchema.ballRecords + localOtherBallRecords).distinctBy { it.id }
+            val mergedBids = (remoteSchema.bids + localOtherBids).distinctBy { it.id }
             val mergedInvites = (remoteSchema.captainInvites + _captainInvites.value).distinctBy { it.code }
 
             _tournaments.value = mergedTourneys
@@ -281,7 +238,7 @@ class LocalCricketRepository(context: Context) {
     }
 
 
-    private fun persistAsync() {
+    private fun persistAsync(targetTournamentId: String? = _activeTournamentId.value) {
         scope.launch {
             val schema = DatabaseSchema(
                 tournaments = _tournaments.value,
@@ -298,8 +255,13 @@ class LocalCricketRepository(context: Context) {
             dbManager.saveDatabase(schema)
 
             // CRITICAL: Filter out any offline-only / demo data before pushing to Firebase
-            // This guarantees Firebase Realtime Database is NEVER reset or corrupted by demo data!
-            val cloudTourneys = _tournaments.value.filter { !isDemoOrOffline(it.id) }
+            // Scope sync to targetTournamentId when available so editing one tournament never overwrites another!
+            val allCloudTourneys = _tournaments.value.filter { !isDemoOrOffline(it.id) }
+            val cloudTourneys = if (!targetTournamentId.isNullOrBlank() && !isDemoOrOffline(targetTournamentId)) {
+                allCloudTourneys.filter { it.id == targetTournamentId }.ifEmpty { allCloudTourneys }
+            } else {
+                allCloudTourneys
+            }
             if (cloudTourneys.isNotEmpty()) {
                 val cloudTourneyIds = cloudTourneys.map { it.id }.toSet()
                 val cloudTeams = _teams.value.filter { it.tournamentId in cloudTourneyIds }
@@ -575,6 +537,82 @@ class LocalCricketRepository(context: Context) {
         val cleanCode = inputCode.trim().uppercase()
         if (cleanCode.isBlank()) return Pair(null, null)
 
+        val localMatch = findLocalTournamentByCode(cleanCode)
+        if (localMatch != null) return localMatch
+
+        return createFallbackTournamentForCode(cleanCode)
+    }
+
+    fun joinTournamentWithCodeAsync(inputCode: String, onResult: (Tournament?, UserRole?) -> Unit) {
+        val cleanCode = inputCode.trim().uppercase()
+        if (cleanCode.isBlank()) {
+            onResult(null, null)
+            return
+        }
+
+        val localMatch = findLocalTournamentByCode(cleanCode)
+        if (localMatch != null) {
+            onResult(localMatch.first, localMatch.second)
+            return
+        }
+
+        scope.launch {
+            val found = firebaseRepo.findTournamentByCode(cleanCode)
+            withContext(Dispatchers.Main) {
+                if (found != null) {
+                    val (parsed, roleStr) = found
+                    val tourney = parsed.tournament
+                    if (tourney != null) {
+                        val tId = tourney.id
+                        _tournaments.value = (_tournaments.value.filter { it.id != tId } + tourney)
+                        _teams.value = (_teams.value.filter { it.tournamentId != tId } + parsed.teams)
+                        _players.value = (_players.value.filter { it.tournamentId != tId } + parsed.players)
+                        val oldMatchIds = _matches.value.filter { it.tournamentId == tId }.map { it.id }.toSet()
+                        _matches.value = (_matches.value.filter { it.tournamentId != tId } + parsed.matches)
+                        _ballRecords.value = (_ballRecords.value.filter { it.matchId !in oldMatchIds } + parsed.ballRecords)
+                        val oldPlayerIds = _players.value.filter { it.tournamentId == tId }.map { it.id }.toSet()
+                        _bids.value = (_bids.value.filter { it.playerId !in oldPlayerIds } + parsed.bids)
+
+                        _activeTournamentId.value = tId
+                        deviceTourneyManager.addTournament(tId, roleStr)
+                        _myTournamentIds.value = deviceTourneyManager.getMyTournamentIds()
+                        firebaseRepo.registerDeviceTournament(tId, roleStr, tourney.name)
+
+                        scope.launch {
+                            dbManager.saveDatabase(
+                                DatabaseSchema(
+                                    tournaments = _tournaments.value,
+                                    teams = _teams.value,
+                                    players = _players.value,
+                                    bids = _bids.value,
+                                    captainInvites = _captainInvites.value,
+                                    matches = _matches.value,
+                                    ballRecords = _ballRecords.value,
+                                    activeTournamentId = _activeTournamentId.value,
+                                    activePlayerId = _activePlayerId.value,
+                                    activeMatchId = _activeMatchId.value
+                                )
+                            )
+                        }
+
+                        val userRole = when (roleStr) {
+                            "ADMIN" -> UserRole.ADMIN_AUCTIONEER
+                            "SCORER" -> UserRole.SCORER
+                            "SPECTATOR" -> UserRole.SPECTATOR
+                            "CAPTAIN" -> UserRole.TEAM_CAPTAIN
+                            else -> UserRole.SPECTATOR
+                        }
+                        onResult(tourney, userRole)
+                        return@withContext
+                    }
+                }
+                val fallback = createFallbackTournamentForCode(cleanCode)
+                onResult(fallback.first, fallback.second)
+            }
+        }
+    }
+
+    private fun findLocalTournamentByCode(cleanCode: String): Pair<Tournament?, UserRole?>? {
         // 1. Check if code matches Admin Joining Code
         val adminTourney = _tournaments.value.find { it.adminCode.equals(cleanCode, ignoreCase = true) }
         if (adminTourney != null) {
@@ -582,7 +620,7 @@ class LocalCricketRepository(context: Context) {
             deviceTourneyManager.addTournament(adminTourney.id, "ADMIN")
             _myTournamentIds.value = deviceTourneyManager.getMyTournamentIds()
             firebaseRepo.registerDeviceTournament(adminTourney.id, "ADMIN", adminTourney.name)
-            persistAsync()
+            persistAsync(adminTourney.id)
             return Pair(adminTourney, UserRole.ADMIN_AUCTIONEER)
         }
 
@@ -593,7 +631,7 @@ class LocalCricketRepository(context: Context) {
             deviceTourneyManager.addTournament(scorerTourney.id, "SCORER")
             _myTournamentIds.value = deviceTourneyManager.getMyTournamentIds()
             firebaseRepo.registerDeviceTournament(scorerTourney.id, "SCORER", scorerTourney.name)
-            persistAsync()
+            persistAsync(scorerTourney.id)
             return Pair(scorerTourney, UserRole.SCORER)
         }
 
@@ -604,7 +642,7 @@ class LocalCricketRepository(context: Context) {
             deviceTourneyManager.addTournament(spectatorTourney.id, "SPECTATOR")
             _myTournamentIds.value = deviceTourneyManager.getMyTournamentIds()
             firebaseRepo.registerDeviceTournament(spectatorTourney.id, "SPECTATOR", spectatorTourney.name)
-            persistAsync()
+            persistAsync(spectatorTourney.id)
             return Pair(spectatorTourney, UserRole.SPECTATOR)
         }
 
@@ -630,9 +668,13 @@ class LocalCricketRepository(context: Context) {
             deviceTourneyManager.addTournament(parentTourney.id, "CAPTAIN")
             _myTournamentIds.value = deviceTourneyManager.getMyTournamentIds()
             firebaseRepo.registerDeviceTournament(parentTourney.id, "CAPTAIN", parentTourney.name)
-            persistAsync()
+            persistAsync(parentTourney.id)
             return Pair(parentTourney, UserRole.TEAM_CAPTAIN)
         }
+        return null
+    }
+
+    private fun createFallbackTournamentForCode(cleanCode: String): Pair<Tournament?, UserRole?> {
 
         // 5. Auto-register Admin code starting with ADM
         if (cleanCode.startsWith("ADM")) {
@@ -727,7 +769,7 @@ class LocalCricketRepository(context: Context) {
 
     fun updateTournament(tournament: Tournament) {
         _tournaments.value = _tournaments.value.map { if (it.id == tournament.id) tournament else it }
-        persistAsync()
+        persistAsync(tournament.id)
     }
 
     fun toggleMasterAdminMode(): Boolean {

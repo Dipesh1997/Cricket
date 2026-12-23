@@ -651,6 +651,17 @@ class AuctionViewModel(application: Application) : AndroidViewModel(application)
 
     fun joinWithCode(inputCode: String): Pair<Boolean, String> {
         val (tourney, role) = localRepository.joinTournamentWithCode(inputCode)
+        return handleJoinResult(inputCode, tourney, role)
+    }
+
+    fun joinWithCodeAsync(inputCode: String, onResult: (Boolean, String) -> Unit) {
+        localRepository.joinTournamentWithCodeAsync(inputCode) { tourney, role ->
+            val res = handleJoinResult(inputCode, tourney, role)
+            onResult(res.first, res.second)
+        }
+    }
+
+    private fun handleJoinResult(inputCode: String, tourney: Tournament?, role: UserRole?): Pair<Boolean, String> {
         if (tourney != null && role != null) {
             val teamId = if (role == UserRole.TEAM_CAPTAIN) {
                 val cleanCode = inputCode.trim().uppercase()

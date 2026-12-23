@@ -853,17 +853,18 @@ fun TournamentScreen(
                 Button(
                     onClick = {
                         val input = inviteCodeInput.trim()
-                        val (success, message) = viewModel.joinWithCode(input)
-                        if (success) {
-                            showInviteCodeDialog = false
-                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                            if (message.contains("Scorer")) {
-                                onNavigateToScorer()
-                            } else if (message.contains("Captain") || message.contains("Admin")) {
-                                onNavigateToAuction()
+                        viewModel.joinWithCodeAsync(input) { success, message ->
+                            if (success) {
+                                showInviteCodeDialog = false
+                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                if (message.contains("Scorer")) {
+                                    onNavigateToScorer()
+                                } else if (message.contains("Captain") || message.contains("Admin")) {
+                                    onNavigateToAuction()
+                                }
+                            } else {
+                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                             }
-                        } else {
-                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = if (isDarkTheme) Color.Black else Color.White),

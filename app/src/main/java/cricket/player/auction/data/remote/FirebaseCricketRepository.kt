@@ -12,6 +12,8 @@ import cricket.player.auction.model.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -429,6 +431,8 @@ class FirebaseCricketRepository(
                             )
                         }
                         tRef.child("teams").setValue(teamsMap)
+                    } else {
+                        tRef.child("teams").removeValue()
                     }
 
                     // 3. Players
@@ -455,6 +459,8 @@ class FirebaseCricketRepository(
                             )
                         }
                         tRef.child("players").setValue(playersMap)
+                    } else {
+                        tRef.child("players").removeValue()
                     }
 
                     // 4. Matches
@@ -512,7 +518,12 @@ class FirebaseCricketRepository(
                                 )
                             }
                             tRef.child("ballRecords").setValue(ballsMap)
+                        } else {
+                            tRef.child("ballRecords").removeValue()
                         }
+                    } else {
+                        tRef.child("matches").removeValue()
+                        tRef.child("ballRecords").removeValue()
                     }
 
                     // 6. Bids
@@ -532,6 +543,8 @@ class FirebaseCricketRepository(
                             )
                         }
                         tRef.child("bids").setValue(bidsMap)
+                    } else {
+                        tRef.child("bids").removeValue()
                     }
 
                     // Record on device only if created by this device
@@ -587,6 +600,37 @@ class FirebaseCricketRepository(
             }
         }
     }
+
+    suspend fun findTournamentByCode(cleanCode: String): Pair<ParsedTournamentData, String>? =
+        suspendCancellableCoroutine { cont ->
+            val listener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    var result: Pair<ParsedTournamentData, String>? = null
+                    for (tSnap in snapshot.children) {
+                        val tId = tSnap.key ?: continue
+                        val parsed = parseTournamentData(tSnap, tId) ?: continue
+                        val t = parsed.tournament ?: continue
+                        val matchedRole = when {
+                            t.adminCode.equals(cleanCode, ignoreCase = true) -> "ADMIN"
+                            t.scorerInviteCode.equals(cleanCode, ignoreCase = true) -> "SCORER"
+                            t.spectatorInviteCode.equals(cleanCode, ignoreCase = true) -> "SPECTATOR"
+                            parsed.teams.any { it.inviteCode.equals(cleanCode, ignoreCase = true) } -> "CAPTAIN"
+                            else -> null
+                        }
+                        if (matchedRole != null) {
+                            result = Pair(parsed, matchedRole)
+                            break
+                        }
+                    }
+                    if (cont.isActive) cont.resume(result)
+                }
+
+                override fun onCancelled(error: DatabaseError) {
+                    if (cont.isActive) cont.resume(null)
+                }
+            }
+            rootRef.child("tournaments").addListenerForSingleValueEvent(listener)
+        }
 
     fun registerDeviceTournament(tournamentId: String, role: String, tourneyName: String) {
         if (tournamentId.isBlank()) return

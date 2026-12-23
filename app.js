@@ -240,6 +240,7 @@ function applySchemaData(data) {
 // --- REALTIME LISTENER FOR VERTICAL FIREBASE STRUCTURE ---
 let masterTourneysRef = null;
 const singleTourneyListeners = {};
+const firebaseTourneyCache = {};
 
 function listenToFirebase() {
   if (!db) return;
@@ -270,8 +271,11 @@ function listenToSingleTournament(tId) {
   db.ref("v2/tournaments/" + tId).on("value", (snap) => {
     const tData = snap.val();
     if (tData) {
-      applyStructuredFirebaseData({ [tId]: tData });
+      firebaseTourneyCache[tId] = tData;
+    } else {
+      delete firebaseTourneyCache[tId];
     }
+    applyStructuredFirebaseData(firebaseTourneyCache);
   });
 }
 
@@ -281,7 +285,9 @@ function attachMasterModeWeb() {
   masterTourneysRef.on("value", (snapshot) => {
     const data = snapshot.val();
     if (data && typeof data === 'object') {
-      applyStructuredFirebaseData(data);
+      Object.keys(firebaseTourneyCache).forEach(k => delete firebaseTourneyCache[k]);
+      Object.assign(firebaseTourneyCache, data);
+      applyStructuredFirebaseData(firebaseTourneyCache);
     }
   });
 }
@@ -494,7 +500,7 @@ function saveToFirebase() {
       maxSlots: tourney.maxSlots || 25,
       maxOverseas: tourney.maxOverseas || 8,
       createdAt: tourney.createdAt || Date.now(),
-      creatorDeviceId: deviceId
+      creatorDeviceId: tourney.creatorDeviceId || deviceId
     });
 
     // Teams node
@@ -515,6 +521,8 @@ function saveToFirebase() {
         };
       });
       tRef.child("teams").set(teamsObj);
+    } else {
+      tRef.child("teams").remove();
     }
 
     // Players node
@@ -542,6 +550,8 @@ function saveToFirebase() {
         };
       });
       tRef.child("players").set(playersObj);
+    } else {
+      tRef.child("players").remove();
     }
 
     // Matches node
@@ -568,6 +578,8 @@ function saveToFirebase() {
         };
       });
       tRef.child("matches").set(matchesObj);
+    } else {
+      tRef.child("matches").remove();
     }
 
     // BallRecords node
@@ -592,6 +604,8 @@ function saveToFirebase() {
         };
       });
       tRef.child("ballRecords").set(ballsObj);
+    } else {
+      tRef.child("ballRecords").remove();
     }
 
     // Bids node
@@ -609,6 +623,8 @@ function saveToFirebase() {
         };
       });
       tRef.child("bids").set(bidsObj);
+    } else {
+      tRef.child("bids").remove();
     }
   });
   } catch (err) {
@@ -2252,11 +2268,45 @@ function renderMvpLeaderboard() {
 }
 
 // --- CODE CLAIMING ENGINE ---
-function submitClaimCode() {
+async function submitClaimCode() {
   const code = document.getElementById("claimCodeInput").value.trim().toUpperCase();
   if (!code) {
     showToast("Please enter a code");
     return;
+  }
+
+  // If not found in local memory, query Firebase v2/tournaments so cross-device tournaments are discovered instead of creating duplicates
+  const hasLocalMatch = state.tournaments.some(t =>
+    (t.adminCode || "").toUpperCase() === code ||
+    (t.scorerInviteCode || "").toUpperCase() === code ||
+    (t.spectatorInviteCode || "").toUpperCase() === code
+  ) || state.teams.some(t => (t.inviteCode || "").toUpperCase() === code);
+
+  if (!hasLocalMatch && db) {
+    try {
+      const snap = await db.ref("v2/tournaments").once("value");
+      const allData = snap.val();
+      if (allData && typeof allData === "object") {
+        Object.keys(allData).forEach(tId => {
+          const tObj = allData[tId];
+          if (!tObj) return;
+          const info = tObj.info || tObj;
+          const teamsArr = tObj.teams ? Object.values(tObj.teams) : [];
+          const matchesCode =
+            (info.adminCode || "").toUpperCase() === code ||
+            (info.scorerInviteCode || "").toUpperCase() === code ||
+            (info.spectatorInviteCode || "").toUpperCase() === code ||
+            teamsArr.some(tm => tm && (tm.inviteCode || "").toUpperCase() === code);
+          if (matchesCode) {
+            firebaseTourneyCache[tId] = tObj;
+            applyStructuredFirebaseData(firebaseTourneyCache);
+            listenToSingleTournament(tId);
+          }
+        });
+      }
+    } catch (e) {
+      console.warn("Firebase code lookup warning:", e);
+    }
   }
 
   // 1. Check if matches Admin Joining Code
