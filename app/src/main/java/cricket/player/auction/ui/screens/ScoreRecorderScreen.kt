@@ -120,7 +120,7 @@ fun ScoreRecorderScreen(
     DisposableEffect(Unit) {
         onDispose { onLiveMatchViewingChanged(false) }
     }
-    var scorerUiMode by remember { mutableStateOf("CLASSIC") } // "CLASSIC" (Crichunt), "MODERN" (Current), "SPECTATOR" (Cricbuzz Preview)
+    var scorerUiMode by remember { mutableStateOf("MODERN") } // "MODERN" (50/50 Split), "CLASSIC" (Crichunt), "SPECTATOR" (Cricbuzz Preview)
     var matchFilter by remember { mutableStateOf("ALL") }
     var showCreateMatchModal by remember { mutableStateOf(false) }
     var showCoinTossModal by remember { mutableStateOf(false) }
@@ -324,6 +324,23 @@ fun ScoreRecorderScreen(
 
     val isRtmpStreaming by LiveStreamSessionManager.isRtmpStreaming.collectAsState()
     val isMicMuted by LiveStreamSessionManager.isMicMuted.collectAsState()
+    val streamOrientation by LiveStreamSessionManager.streamOrientation.collectAsState()
+
+    DisposableEffect(isViewingLiveMatch, isRtmpStreaming, streamOrientation) {
+        var ctx: android.content.Context = context
+        while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) {
+            ctx = ctx.baseContext
+        }
+        val activity = ctx as? android.app.Activity
+        if (isViewingLiveMatch && isRtmpStreaming && streamOrientation == cricket.player.auction.data.remote.StreamOrientation.HORIZONTAL) {
+            activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        onDispose {
+            activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
 
     LaunchedEffect(activeMatch, currentInningsBalls, striker, nonStriker, bowler, isRtmpStreaming) {
         val m = activeMatch
@@ -1131,8 +1148,8 @@ fun ScoreRecorderScreen(
                         }
 
                         val modeOptions = listOf(
+                            "MODERN" to "Split 50/50",
                             "CLASSIC" to "Classic",
-                            "MODERN" to "Modern",
                             "SPECTATOR" to "👁 Spectator"
                         )
                         modeOptions.forEach { (modeKey, modeLabel) ->
@@ -1224,6 +1241,7 @@ fun ScoreRecorderScreen(
                 val tossWinnerTeam = teams.find { it.id == match.tossWinnerTeamId }
                 val winnerTeam = teams.find { it.id == match.winnerTeamId }
 
+                val isLandscapeScorer = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
                 if (isSpectator || !canScore || scorerUiMode == "SPECTATOR") {
                     cricket.player.auction.ui.components.CricbuzzSpectatorView(
                         match = match,
@@ -1237,7 +1255,7 @@ fun ScoreRecorderScreen(
                         isPreviewByScorer = canScore && !isSpectator && scorerUiMode == "SPECTATOR",
                         onExitPreview = { scorerUiMode = "CLASSIC" }
                     )
-                } else if (scorerUiMode == "CLASSIC") {
+                } else if (scorerUiMode == "CLASSIC" && !isLandscapeScorer) {
                     cricket.player.auction.ui.components.ClassicCrichuntScorerView(
                         match = match,
                         teams = teams,
@@ -1434,20 +1452,9 @@ fun ScoreRecorderScreen(
                         }
                     )
                 } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        // ==========================================
-                        // TOP HALF (50%): DETAILS & CREASE
-                        // ==========================================
+                    val detailsPane: @Composable (Modifier) -> Unit = { paneMod ->
                         Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
+                            modifier = paneMod.verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                     // --- Ultra-Compact Main Scoreboard Banner ---
@@ -2111,17 +2118,12 @@ fun ScoreRecorderScreen(
                             }
                         }
                     }
-                    } // End Top Half Column
+                    } // End detailsPane
+                    }
 
-                    HorizontalDivider(color = surfaceBg, thickness = 1.dp)
-
-                    // ==========================================
-                    // BOTTOM HALF (50%): NON-SCROLLING SCORING DIALER
-                    // ==========================================
+                    val dialerPane: @Composable (Modifier) -> Unit = { dialerMod ->
                     Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
+                        modifier = dialerMod
                     ) {
                     if (match.status == MatchStatus.INNINGS_BREAK) {
                         run {
@@ -2480,8 +2482,32 @@ fun ScoreRecorderScreen(
                                 }
                             }
                         }
-                    } // End Bottom Half Box
-                }
+                    } // End dialerPane
+                    }
+
+                    if (isLandscapeScorer) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            detailsPane(Modifier.weight(1f).fillMaxHeight())
+                            VerticalDivider(color = surfaceBg, thickness = 1.dp)
+                            dialerPane(Modifier.weight(1f).fillMaxHeight())
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            detailsPane(Modifier.weight(1f).fillMaxWidth())
+                            HorizontalDivider(color = surfaceBg, thickness = 1.dp)
+                            dialerPane(Modifier.weight(1f).fillMaxWidth())
+                        }
+                    }
                 }
             }
         }

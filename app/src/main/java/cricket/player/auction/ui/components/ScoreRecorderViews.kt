@@ -2868,7 +2868,11 @@ fun PrismYouTubeLiveStreamerDialog(
             activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         onDispose {
-            activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            val keepHorizontalBg = LiveStreamSessionManager.isRtmpStreaming.value &&
+                LiveStreamSessionManager.streamOrientation.value == cricket.player.auction.data.remote.StreamOrientation.HORIZONTAL
+            if (!keepHorizontalBg) {
+                activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
         }
     }
 
