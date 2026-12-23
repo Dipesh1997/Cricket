@@ -1434,14 +1434,24 @@ fun ScoreRecorderScreen(
                         }
                     )
                 } else {
-                    LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        // ==========================================
+                        // TOP HALF (50%): DETAILS & CREASE
+                        // ==========================================
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                     // --- Ultra-Compact Main Scoreboard Banner ---
-                    item {
+                    run {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = cardBg),
                             shape = RoundedCornerShape(12.dp),
@@ -1614,10 +1624,10 @@ fun ScoreRecorderScreen(
                         }
                     }
 
-                    // --- Optional YouTube Live Streaming Video Player Card ---
-                    if (activeMatch != null && activeMatch.liveStreamUrl.isNotBlank()) {
+                    // --- Optional YouTube Live Streaming Video Player Card (hidden during active RTMP broadcast) ---
+                    if (activeMatch != null && activeMatch.liveStreamUrl.isNotBlank() && !isRtmpStreaming) {
                         val streamVideoId = extractYouTubeVideoId(activeMatch.liveStreamUrl)
-                        item {
+                        run {
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = cardBg),
                                 shape = RoundedCornerShape(12.dp),
@@ -1747,7 +1757,7 @@ fun ScoreRecorderScreen(
                     }
 
                     // --- Cricbuzz-Style Unified On-Crease & Bowler Card ---
-                    item {
+                    run {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = cardBg),
                             shape = RoundedCornerShape(12.dp),
@@ -2060,9 +2070,61 @@ fun ScoreRecorderScreen(
                         }
                     }
 
-                    // --- Innings Break Screen (shown after Innings 1 overs / all-out) ---
+                    // --- Over Timeline Row (inside Top Half) ---
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("THIS OVER", color = textSub, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+
+                        val currentOverBalls = run {
+                            val legalBallsInInnings = currentInningsBalls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
+                            val currentOverIndex = legalBallsInInnings / 6
+                            currentInningsBalls.filter { it.overNumber == currentOverIndex }
+                        }
+                        if (currentOverBalls.isEmpty()) {
+                            Text("No balls bowled yet", color = textSub, fontSize = 10.sp)
+                        } else {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                items(currentOverBalls) { ball ->
+                                    val text = if (ball.isWicket) "W" else if (ball.extraType != ExtraType.NONE) "${ball.runsScored}${ball.extraType.name.take(1)}" else "${ball.runsScored}"
+                                    val color = if (ball.isWicket) UnsoldRed else if (ball.runsScored == 4 || ball.runsScored == 6) themeAccent else surfaceBg
+
+                                    Surface(
+                                        color = color,
+                                        shape = CircleShape,
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = text,
+                                                color = if (ball.runsScored == 4 || ball.runsScored == 6) Color.Black else if (ball.isWicket) Color.White else textMain,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 10.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    } // End Top Half Column
+
+                    HorizontalDivider(color = surfaceBg, thickness = 1.dp)
+
+                    // ==========================================
+                    // BOTTOM HALF (50%): NON-SCROLLING SCORING DIALER
+                    // ==========================================
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
                     if (match.status == MatchStatus.INNINGS_BREAK) {
-                        item {
+                        run {
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = cardBg),
                                 shape = RoundedCornerShape(16.dp),
@@ -2127,12 +2189,8 @@ fun ScoreRecorderScreen(
                                 }
                             }
                         }
-                    }
-
-                    // --- Ball-by-Ball Instant Scoring Keypad ---
-                    item {
-                        if (!canScore || isSpectator || match.status == MatchStatus.INNINGS_BREAK) {
-                            Surface(
+                    } else if (!canScore || isSpectator) {
+                        Surface(
                                 color = NeonBlue.copy(alpha = 0.12f),
                                 shape = RoundedCornerShape(12.dp),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, NeonBlue.copy(alpha = 0.5f)),
@@ -2170,9 +2228,15 @@ fun ScoreRecorderScreen(
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = cardBg),
                                 shape = RoundedCornerShape(12.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, surfaceBg)
+                                border = androidx.compose.foundation.BorderStroke(1.dp, surfaceBg),
+                                modifier = Modifier.fillMaxSize()
                             ) {
-                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     // Extras Row
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -2196,121 +2260,118 @@ fun ScoreRecorderScreen(
                                                         }
                                                     },
                                                     color = if (isSel) NeonBlue else surfaceBg,
-                                                    shape = RoundedCornerShape(4.dp)
+                                                    shape = RoundedCornerShape(6.dp)
                                                 ) {
                                                     Text(
                                                         text = extra.name,
                                                         color = if (isSel) Color.Black else textMain,
-                                                        fontSize = 9.sp,
+                                                        fontSize = 10.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                                     )
                                                 }
                                             }
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.height(8.dp))
+                                    val onRunClick: (Int) -> Unit = { run ->
+                                        val legalBallsNow = currentInningsBalls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
+                                        val isOverEndedWaitingForBowler = legalBallsNow > 0 && (legalBallsNow % 6 == 0) && (bowlerId == null || bowlerId == lastCompletedOverBowlerId)
+                                        if (bowlerId == null || isOverEndedWaitingForBowler) {
+                                            showChangeBowlerModal = true
+                                            Toast.makeText(context, "⚠️ Over completed! Please select the bowler for the next over.", Toast.LENGTH_SHORT).show()
+                                        } else if (strikerId != null && isEditable) {
+                                            if (match.status == MatchStatus.COMPLETED) {
+                                                viewModel.resumeMatch(match.id)
+                                            }
+                                            val extraRuns = if (selectedExtraType == ExtraType.WIDE || selectedExtraType == ExtraType.NO_BALL) 1 else 0
+                                            val isLegal = selectedExtraType != ExtraType.WIDE && selectedExtraType != ExtraType.NO_BALL
+                                            val legalBallsBefore = currentInningsBalls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
+                                            val overNum = legalBallsBefore / 6
+                                            val ballNum = (legalBallsBefore % 6) + 1
 
-                                    // Runs Row: 0, 1, 2, 3, 4, 6
-                                    val runsList = listOf(0, 1, 2, 3, 4, 6)
+                                            val ball = BallRecord(
+                                                id = "b_${System.currentTimeMillis()}",
+                                                matchId = match.id,
+                                                innings = currentInnings,
+                                                overNumber = overNum,
+                                                ballNumber = ballNum,
+                                                strikerId = strikerId ?: "",
+                                                nonStrikerId = nonStrikerId,
+                                                bowlerId = bowlerId ?: "",
+                                                runsScored = run,
+                                                extraType = selectedExtraType,
+                                                extraRuns = extraRuns,
+                                                commentary = "$run runs scored"
+                                            )
+                                            viewModel.addBallRecord(ball)
+                                            selectedExtraType = ExtraType.NONE
+
+                                            var newStriker = strikerId
+                                            var newNonStriker = nonStrikerId
+                                            if (run % 2 != 0 && newNonStriker != null) {
+                                                val temp = newStriker
+                                                newStriker = newNonStriker
+                                                newNonStriker = temp
+                                            }
+
+                                            val newLegalTotal = legalBallsBefore + (if (isLegal) 1 else 0)
+                                            val oversExhausted = newLegalTotal >= match.totalOvers * 6
+                                            val currentRunsBefore = if (currentInnings == 1) match.teamARuns else match.teamBRuns
+                                            val targetChased = currentInnings == 2 && (currentRunsBefore + run + extraRuns) >= (match.teamARuns + 1)
+                                            val isOverComplete = isLegal && (ballNum == 6)
+                                            if (isOverComplete && !oversExhausted && !targetChased) {
+                                                if (newNonStriker != null) {
+                                                    val temp = newStriker
+                                                    newStriker = newNonStriker
+                                                    newNonStriker = temp
+                                                }
+                                                lastCompletedOverBowlerId = bowlerId
+                                                bowlerId = null
+                                                showChangeBowlerModal = true
+                                            }
+
+                                            strikerId = newStriker
+                                            nonStrikerId = newNonStriker
+                                        }
+                                    }
+
+                                    // Dialer Row 1: 0, 1, 2, 3
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.fillMaxWidth().weight(1f),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        runsList.forEach { run ->
+                                        listOf(0, 1, 2, 3).forEach { run ->
                                             Button(
-                                                onClick = {
-                                                    val legalBallsNow = currentInningsBalls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
-                                                    val isOverEndedWaitingForBowler = legalBallsNow > 0 && (legalBallsNow % 6 == 0) && (bowlerId == null || bowlerId == lastCompletedOverBowlerId)
-                                                    if (bowlerId == null || isOverEndedWaitingForBowler) {
-                                                        showChangeBowlerModal = true
-                                                        Toast.makeText(context, "⚠️ Over completed! Please select the bowler for the next over.", Toast.LENGTH_SHORT).show()
-                                                        return@Button
-                                                    }
-                                                    if (strikerId != null && isEditable) {
-                                                        // Auto-resume if match was completed
-                                                        if (match.status == MatchStatus.COMPLETED) {
-                                                            viewModel.resumeMatch(match.id)
-                                                        }
-                                                        val extraRuns = if (selectedExtraType == ExtraType.WIDE || selectedExtraType == ExtraType.NO_BALL) 1 else 0
-                                                        val isLegal = selectedExtraType != ExtraType.WIDE && selectedExtraType != ExtraType.NO_BALL
-                                                        val legalBallsBefore = currentInningsBalls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
-                                                        val overNum = legalBallsBefore / 6
-                                                        val ballNum = (legalBallsBefore % 6) + 1
-
-                                                        val ball = BallRecord(
-                                                            id = "b_${System.currentTimeMillis()}",
-                                                            matchId = match.id,
-                                                            innings = currentInnings,
-                                                            overNumber = overNum,
-                                                            ballNumber = ballNum,
-                                                            strikerId = strikerId ?: "",
-                                                            nonStrikerId = nonStrikerId,
-                                                            bowlerId = bowlerId ?: "",
-                                                            runsScored = run,
-                                                            extraType = selectedExtraType,
-                                                            extraRuns = extraRuns,
-                                                            commentary = "$run runs scored"
-                                                        )
-                                                        viewModel.addBallRecord(ball)
-                                                        selectedExtraType = ExtraType.NONE
-
-                                                        // Strike swap on odd runs:
-                                                        var newStriker = strikerId
-                                                        var newNonStriker = nonStrikerId
-                                                        if (run % 2 != 0 && newNonStriker != null) {
-                                                            val temp = newStriker
-                                                            newStriker = newNonStriker
-                                                            newNonStriker = temp
-                                                        }
-
-                                                        // End of Over (6 legal balls completed): swap strike & prompt bowler change ONLY if innings/match continues!
-                                                        val newLegalTotal = legalBallsBefore + (if (isLegal) 1 else 0)
-                                                        val oversExhausted = newLegalTotal >= match.totalOvers * 6
-                                                        val currentRunsBefore = if (currentInnings == 1) match.teamARuns else match.teamBRuns
-                                                        val targetChased = currentInnings == 2 && (currentRunsBefore + run + extraRuns) >= (match.teamARuns + 1)
-                                                        val isOverComplete = isLegal && (ballNum == 6)
-                                                        if (isOverComplete && !oversExhausted && !targetChased) {
-                                                            if (newNonStriker != null) {
-                                                                val temp = newStriker
-                                                                newStriker = newNonStriker
-                                                                newNonStriker = temp
-                                                            }
-
-                                                            lastCompletedOverBowlerId = bowlerId
-                                                            bowlerId = null
-                                                            showChangeBowlerModal = true
-                                                        }
-
-                                                        strikerId = newStriker
-                                                        nonStrikerId = newNonStriker
-                                                    }
-                                                },
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = if (run == 4 || run == 6) themeAccent else surfaceBg,
-                                                    contentColor = if (run == 4 || run == 6) Color.Black else textMain
-                                                ),
-                                                shape = RoundedCornerShape(8.dp),
+                                                onClick = { onRunClick(run) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = surfaceBg, contentColor = textMain),
+                                                shape = RoundedCornerShape(10.dp),
                                                 contentPadding = PaddingValues(0.dp),
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(42.dp),
+                                                modifier = Modifier.weight(1f).fillMaxHeight(),
                                                 enabled = isEditable
                                             ) {
-                                                Text("$run", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                                                Text("$run", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
                                             }
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.height(8.dp))
-
-                                    // Action Buttons Row: WICKET, END INN, UNDO, REOPEN
+                                    // Dialer Row 2: 4, 6, WICKET
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.fillMaxWidth().weight(1f),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        // Wicket Button
+                                        listOf(4, 6).forEach { run ->
+                                            Button(
+                                                onClick = { onRunClick(run) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = Color.Black),
+                                                shape = RoundedCornerShape(10.dp),
+                                                contentPadding = PaddingValues(0.dp),
+                                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                                enabled = isEditable
+                                            ) {
+                                                Text("$run", fontWeight = FontWeight.Black, fontSize = 22.sp)
+                                            }
+                                        }
                                         Button(
                                             onClick = {
                                                 val legalBallsNow = currentInningsBalls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
@@ -2318,45 +2379,30 @@ fun ScoreRecorderScreen(
                                                 if (bowlerId == null || isOverEndedWaitingForBowler) {
                                                     showChangeBowlerModal = true
                                                     Toast.makeText(context, "⚠️ Over ended! Please select the bowler for the next over.", Toast.LENGTH_SHORT).show()
-                                                    return@Button
+                                                } else {
+                                                    if (match.status == MatchStatus.COMPLETED) {
+                                                        viewModel.resumeMatch(match.id)
+                                                    }
+                                                    showWicketModal = true
                                                 }
-                                                if (match.status == MatchStatus.COMPLETED) {
-                                                    viewModel.resumeMatch(match.id)
-                                                }
-                                                showWicketModal = true
                                             },
-                                            colors = ButtonDefaults.buttonColors(containerColor = UnsoldRed),
-                                            shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                                            modifier = Modifier.weight(1.05f).height(42.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = UnsoldRed, contentColor = Color.White),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 6.dp),
+                                            modifier = Modifier.weight(1.3f).fillMaxHeight(),
                                             enabled = isEditable
                                         ) {
-                                            Icon(imageVector = Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(13.dp))
-                                            Spacer(modifier = Modifier.width(3.dp))
-                                            Text("WICKET", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                                            Icon(imageVector = Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("OUT / WKT", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, maxLines = 1, softWrap = false)
                                         }
+                                    }
 
-                                        // End Innings Button
-                                        Button(
-                                            onClick = { showEndInningsConfirmModal = true },
-                                            colors = ButtonDefaults.buttonColors(containerColor = UnsoldRed.copy(alpha = 0.85f), contentColor = Color.White),
-                                            shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
-                                            modifier = Modifier.weight(1.2f).height(42.dp),
-                                            enabled = isEditable && match.status != MatchStatus.COMPLETED
-                                        ) {
-                                            Icon(imageVector = Icons.Default.Flag, contentDescription = null, modifier = Modifier.size(13.dp))
-                                            Spacer(modifier = Modifier.width(2.dp))
-                                            Text(
-                                                text = if (currentInnings == 1) "END INNINGS" else "END INN 2",
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 9.sp,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-
-                                        // Undo Ball Button
+                                    // Action Buttons Row: UNDO, Manual, End Inn, Declare (+ Undo Inn)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().height(38.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
                                         Button(
                                             onClick = {
                                                 if (match.status == MatchStatus.COMPLETED) {
@@ -2373,147 +2419,68 @@ fun ScoreRecorderScreen(
                                             },
                                             colors = ButtonDefaults.buttonColors(containerColor = surfaceBg, contentColor = textMain),
                                             shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                                            modifier = Modifier.weight(1f).height(42.dp),
+                                            contentPadding = PaddingValues(horizontal = 4.dp),
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
                                             enabled = isEditable && matchBalls.isNotEmpty()
                                         ) {
                                             Icon(imageVector = Icons.Default.Undo, contentDescription = null, modifier = Modifier.size(13.dp))
                                             Spacer(modifier = Modifier.width(2.dp))
-                                            Text("UNDO", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                                            Text("UNDO", fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
                                         }
 
-                                        // Manual Options Button (Retired, Declare, Change Striker, Penalty)
                                         Button(
                                             onClick = { showManualOptionsModal = true },
                                             colors = ButtonDefaults.buttonColors(containerColor = IplGold.copy(alpha = 0.22f), contentColor = if (isDarkTheme) IplGold else LightPitchText),
                                             border = androidx.compose.foundation.BorderStroke(1.dp, IplGold),
                                             shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                                            modifier = Modifier.weight(1f).height(42.dp),
+                                            contentPadding = PaddingValues(horizontal = 4.dp),
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
                                             enabled = isEditable
                                         ) {
                                             Text("⚙️ Manual", fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
                                         }
 
-                                        // Undo End Innings or Reopen
+                                        Button(
+                                            onClick = { showEndInningsConfirmModal = true },
+                                            colors = ButtonDefaults.buttonColors(containerColor = UnsoldRed.copy(alpha = 0.85f), contentColor = Color.White),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 4.dp),
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            enabled = isEditable && match.status != MatchStatus.COMPLETED
+                                        ) {
+                                            Text(if (currentInnings == 1) "End Inn 1" else "End Inn 2", fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                                        }
+
+                                        if (match.status != MatchStatus.COMPLETED) {
+                                            Button(
+                                                onClick = { showDirectEndMatchModal = true },
+                                                colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = Color.Black),
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 4.dp),
+                                                modifier = Modifier.weight(0.95f).fillMaxHeight()
+                                            ) {
+                                                Text("🏆 Result", fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                                            }
+                                        }
+
                                         if (currentInnings == 2 || match.status == MatchStatus.COMPLETED) {
                                             Button(
                                                 onClick = { showUndoEndInningsConfirmModal = true },
                                                 colors = ButtonDefaults.buttonColors(containerColor = NeonBlue.copy(alpha = 0.2f), contentColor = NeonBlue),
                                                 border = androidx.compose.foundation.BorderStroke(1.dp, NeonBlue),
                                                 shape = RoundedCornerShape(8.dp),
-                                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                                                modifier = Modifier.weight(0.9f).height(42.dp),
+                                                contentPadding = PaddingValues(horizontal = 4.dp),
+                                                modifier = Modifier.weight(0.9f).fillMaxHeight(),
                                                 enabled = isEditable
                                             ) {
-                                                Icon(imageVector = Icons.Default.Replay, contentDescription = null, modifier = Modifier.size(12.dp))
-                                                Spacer(modifier = Modifier.width(2.dp))
-                                                Text("Undo Inn", fontWeight = FontWeight.Bold, fontSize = 9.sp, maxLines = 1, softWrap = false)
-                                            }
-                                        }
-                                    }
-
-                                    if (!isEditable) {
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = "🔒 Match is locked because a subsequent match has completed.",
-                                            color = Color.Gray,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // --- Over Timeline Row ---
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("THIS OVER", color = textSub, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-
-                            val currentOverBalls = run {
-                                    val legalBallsInInnings = currentInningsBalls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
-                                    val currentOverIndex = legalBallsInInnings / 6
-                                    currentInningsBalls.filter { it.overNumber == currentOverIndex }
-                                }
-                            if (currentOverBalls.isEmpty()) {
-                                Text("No balls bowled yet", color = textSub, fontSize = 10.sp)
-                            } else {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    items(currentOverBalls) { ball ->
-                                        val text = if (ball.isWicket) "W" else if (ball.extraType != ExtraType.NONE) "${ball.runsScored}${ball.extraType.name.take(1)}" else "${ball.runsScored}"
-                                        val color = if (ball.isWicket) UnsoldRed else if (ball.runsScored == 4 || ball.runsScored == 6) themeAccent else surfaceBg
-
-                                        Surface(
-                                            color = color,
-                                            shape = CircleShape,
-                                            modifier = Modifier.size(26.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = text,
-                                                    color = if (ball.runsScored == 4 || ball.runsScored == 6) Color.Black else if (ball.isWicket) Color.White else textMain,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 10.sp
-                                                )
+                                                Text("↩ Inn", fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
                                             }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-
-                    // --- Compact Direct End Match / Declare Result Option ---
-                    if (match.status != MatchStatus.COMPLETED) {
-                        item {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = cardBg),
-                                shape = RoundedCornerShape(10.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, surfaceBg),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "DIRECT END MATCH / DECLARE RESULT",
-                                            color = themeAccent,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.sp
-                                        )
-                                        Text(
-                                            text = "Declare winner directly & update NRR",
-                                            color = textSub,
-                                            fontSize = 9.sp
-                                        )
-                                    }
-
-                                    Button(
-                                        onClick = { showDirectEndMatchModal = true },
-                                        colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = Color.Black),
-                                        shape = RoundedCornerShape(6.dp),
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                        modifier = Modifier.height(28.dp)
-                                    ) {
-                                        Icon(imageVector = Icons.Default.EmojiEvents, contentDescription = null, modifier = Modifier.size(12.dp))
-                                        Spacer(modifier = Modifier.width(3.dp))
-                                        Text("DECLARE", fontWeight = FontWeight.ExtraBold, fontSize = 10.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    } // End Bottom Half Box
                 }
                 }
             }
