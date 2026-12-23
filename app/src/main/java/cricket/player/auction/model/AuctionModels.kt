@@ -183,6 +183,8 @@ data class Match(
     val teamARuns: Int = 0,
     val teamAWickets: Int = 0,
     val teamAOversBatted: Double = 0.0,
+    val teamAPenaltyRuns: Int = 0,
+    val teamBPenaltyRuns: Int = 0,
     val teamBRuns: Int = 0,
     val teamBWickets: Int = 0,
     val teamBOversBatted: Double = 0.0,

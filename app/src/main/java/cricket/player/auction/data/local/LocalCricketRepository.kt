@@ -1802,9 +1802,19 @@ class LocalCricketRepository(context: Context) {
         val match = _matches.value.find { it.id == matchId } ?: return
         val targetInnings = if (toBattingTeam) match.currentInnings else (if (match.currentInnings == 1) 2 else 1)
         val updated = if (targetInnings == 1) {
-            match.copy(teamARuns = (match.teamARuns + runs).coerceAtLeast(0))
+            val inn1BallRuns = _ballRecords.value.filter { it.matchId == matchId && it.innings == 1 }.sumOf { it.runsScored + it.extraRuns }
+            val newPenaltyA = (match.teamAPenaltyRuns + runs).coerceAtLeast(-inn1BallRuns)
+            match.copy(
+                teamAPenaltyRuns = newPenaltyA,
+                teamARuns = (inn1BallRuns + newPenaltyA).coerceAtLeast(0)
+            )
         } else {
-            match.copy(teamBRuns = (match.teamBRuns + runs).coerceAtLeast(0))
+            val inn2BallRuns = _ballRecords.value.filter { it.matchId == matchId && it.innings == 2 }.sumOf { it.runsScored + it.extraRuns }
+            val newPenaltyB = (match.teamBPenaltyRuns + runs).coerceAtLeast(-inn2BallRuns)
+            match.copy(
+                teamBPenaltyRuns = newPenaltyB,
+                teamBRuns = (inn2BallRuns + newPenaltyB).coerceAtLeast(0)
+            )
         }
         _matches.value = _matches.value.map { if (it.id == matchId) updated else it }
         persistAsync()
@@ -1833,7 +1843,7 @@ class LocalCricketRepository(context: Context) {
 
             if (match.currentInnings == 1) {
                 val inn1Balls = _ballRecords.value.filter { it.matchId == ball.matchId && it.innings == 1 }
-                val newRuns = inn1Balls.sumOf { it.runsScored + it.extraRuns }
+                val newRuns = (inn1Balls.sumOf { it.runsScored + it.extraRuns } + match.teamAPenaltyRuns).coerceAtLeast(0)
                 val newWickets = inn1Balls.count { it.isWicket }
                 val legalCount1 = inn1Balls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
                 val newOvers = calculateOversFromBalls(legalCount1)
@@ -1862,7 +1872,7 @@ class LocalCricketRepository(context: Context) {
                 )
             } else {
                 val inn2Balls = _ballRecords.value.filter { it.matchId == ball.matchId && it.innings == 2 }
-                val newRuns = inn2Balls.sumOf { it.runsScored + it.extraRuns }
+                val newRuns = (inn2Balls.sumOf { it.runsScored + it.extraRuns } + match.teamBPenaltyRuns).coerceAtLeast(0)
                 val newWickets = inn2Balls.count { it.isWicket }
                 val legalCount2 = inn2Balls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
                 val newOvers = calculateOversFromBalls(legalCount2)
@@ -1932,11 +1942,11 @@ class LocalCricketRepository(context: Context) {
         val inn1Balls = matchBalls.filter { it.innings == 1 }
         val inn2Balls = matchBalls.filter { it.innings == 2 }
 
-        val teamARuns = inn1Balls.sumOf { it.runsScored + it.extraRuns }
+        val teamARuns = (inn1Balls.sumOf { it.runsScored + it.extraRuns } + match.teamAPenaltyRuns).coerceAtLeast(0)
         val teamAWkts = inn1Balls.count { it.isWicket }
         val teamAOvers = calculateOversFromBalls(inn1Balls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL })
 
-        val teamBRuns = inn2Balls.sumOf { it.runsScored + it.extraRuns }
+        val teamBRuns = (inn2Balls.sumOf { it.runsScored + it.extraRuns } + match.teamBPenaltyRuns).coerceAtLeast(0)
         val teamBWkts = inn2Balls.count { it.isWicket }
         val teamBOvers = calculateOversFromBalls(inn2Balls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL })
 
