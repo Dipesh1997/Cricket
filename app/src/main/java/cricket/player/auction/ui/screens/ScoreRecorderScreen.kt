@@ -4546,149 +4546,152 @@ fun ScoreRecorderScreen(
             label = "trophyScale"
         )
 
-        AlertDialog(
+        val isLandscapeWin = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        AdaptiveScoreDialog(
             onDismissRequest = { showDeclareWinnerPopup = false },
-            icon = {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(themeAccent.copy(alpha = 0.16f))
-                        .border(2.dp, themeAccent, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.EmojiEvents,
-                        contentDescription = null,
-                        tint = themeAccent,
-                        modifier = Modifier.size((42 * trophyScale).dp)
-                    )
-                }
-            },
+            containerColor = cardBg,
             title = {
-                Column(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "✨ 🏆 VICTORY! 🏆 ✨",
-                        color = themeAccent,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 18.sp
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = match.resultSummary.ifBlank { if (winnerTeam != null) "${winnerTeam.name} won!" else "Match Tied!" },
-                        color = textMain,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(themeAccent.copy(alpha = 0.16f))
+                            .border(1.5.dp, themeAccent, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.EmojiEvents,
+                            contentDescription = null,
+                            tint = themeAccent,
+                            modifier = Modifier.size((24 * trophyScale).dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "✨ 🏆 VICTORY! 🏆 ✨",
+                            color = themeAccent,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 17.sp
+                        )
+                        Text(
+                            text = match.resultSummary.ifBlank { if (winnerTeam != null) "${winnerTeam.name} won!" else "Match Tied!" },
+                            color = textMain,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
                 }
             },
             text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = surfaceBg),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(teamA?.name ?: "Team A", color = textMain, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${match.teamARuns}/${match.teamAWickets} (${match.teamAOversBatted} ov)", color = textMain, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(teamB?.name ?: "Team B", color = textMain, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${match.teamBRuns}/${match.teamBWickets} (${match.teamBOversBatted} ov)", color = textMain, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                val summaryBlock: @Composable () -> Unit = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = surfaceBg),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(teamA?.name ?: "Team A", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${match.teamARuns}/${match.teamAWickets} (${match.teamAOversBatted} ov)", color = textMain, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(teamB?.name ?: "Team B", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${match.teamBRuns}/${match.teamBWickets} (${match.teamBOversBatted} ov)", color = textMain, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                                }
                             }
                         }
+                        Text(
+                            text = "Saved in match history. Inspect full scorecards or undo/edit if needed.",
+                            color = textSub,
+                            fontSize = 10.sp
+                        )
                     }
-
-                    Text(
-                        text = "Match is saved in match history cards. You can inspect full scorecards of both teams or edit/undo if needed.",
-                        color = textSub,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
-            },
-            confirmButton = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            showDeclareWinnerPopup = false
-                            selectedMatchForScorecard = match
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = if (isDarkTheme) Color.Black else Color.White),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(imageVector = Icons.Default.Assessment, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("VIEW CRICBUZZ SCORECARD 📊", fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                    }
 
-                    if (canScore) {
+                val actionsBlock: @Composable () -> Unit = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(
                             onClick = {
                                 showDeclareWinnerPopup = false
-                                attemptCreateMatch()
+                                selectedMatchForScorecard = match
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = surfaceBg, contentColor = textMain),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, themeAccent),
+                            colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = if (isDarkTheme) Color.Black else Color.White),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(imageVector = Icons.Default.AddCircle, contentDescription = null, tint = themeAccent, modifier = Modifier.size(16.dp))
+                            Icon(imageVector = Icons.Default.Assessment, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("+ CREATE NEXT MATCH 🏏", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Text("VIEW SCORECARD 📊", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
                         }
-
-                        if (isEditable) {
-                            OutlinedButton(
+                        if (canScore) {
+                            Button(
                                 onClick = {
                                     showDeclareWinnerPopup = false
-                                    viewModel.resumeMatch(match.id)
-                                    viewModel.undoLastBall(match.id)
-                                    Toast.makeText(context, "✏️ Last ball undone! Match reopened for editing.", Toast.LENGTH_SHORT).show()
+                                    attemptCreateMatch()
                                 },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = themeAccent),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, themeAccent.copy(alpha = 0.6f)),
+                                colors = ButtonDefaults.buttonColors(containerColor = surfaceBg, contentColor = textMain),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, themeAccent),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(imageVector = Icons.Default.Undo, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Icon(imageVector = Icons.Default.AddCircle, contentDescription = null, tint = themeAccent, modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("UNDO LAST BALL & EDIT ✏️", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text("+ CREATE NEXT MATCH 🏏", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                            }
+                            if (isEditable) {
+                                OutlinedButton(
+                                    onClick = {
+                                        showDeclareWinnerPopup = false
+                                        viewModel.resumeMatch(match.id)
+                                        viewModel.undoLastBall(match.id)
+                                        Toast.makeText(context, "✏️ Last ball undone! Match reopened.", Toast.LENGTH_SHORT).show()
+                                    },
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = themeAccent),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, themeAccent.copy(alpha = 0.6f)),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(imageVector = Icons.Default.Undo, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("UNDO LAST BALL & EDIT ✏️", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                     }
+                }
 
-                    TextButton(
-                        onClick = { showDeclareWinnerPopup = false },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("DISMISS", color = textSub, fontSize = 11.sp)
+                if (isLandscapeWin) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(modifier = Modifier.weight(1f)) { summaryBlock() }
+                        Box(modifier = Modifier.weight(1f)) { actionsBlock() }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        summaryBlock()
+                        actionsBlock()
                     }
                 }
             },
-            containerColor = cardBg
+            confirmButton = {
+                TextButton(onClick = { showDeclareWinnerPopup = false }) {
+                    Text("DISMISS", color = textSub, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                }
+            }
         )
     }
 
