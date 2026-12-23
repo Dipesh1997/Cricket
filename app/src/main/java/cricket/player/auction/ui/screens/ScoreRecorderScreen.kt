@@ -143,6 +143,7 @@ fun ScoreRecorderScreen(
     var selectedNewMatchTag by remember { mutableStateOf("LEAGUE") }
     var showManualOptionsModal by remember { mutableStateOf(false) }
     var showRetiredPlayerModal by remember { mutableStateOf(false) }
+    var showClubMultipleModal by remember { mutableStateOf(false) }
     var showPenaltyModal by remember { mutableStateOf(false) }
     var showTeamGroupsModal by remember { mutableStateOf(false) }
     var showRoundRobinModal by remember { mutableStateOf(false) }
@@ -1449,7 +1450,10 @@ fun ScoreRecorderScreen(
                         onOpenYouTubeStream = {
                             streamUrlInput = match.liveStreamUrl
                             showLiveStreamDialog = true
-                        }
+                        },
+                        onOpenPenalty = { showPenaltyModal = true },
+                        onOpenClubMultiple = { showClubMultipleModal = true },
+                        onOpenRetiredHurt = { showRetiredPlayerModal = true }
                     )
                 } else {
                     val detailsPane: @Composable (Modifier) -> Unit = { paneMod ->
@@ -2431,7 +2435,19 @@ fun ScoreRecorderScreen(
                                         }
 
                                         Button(
-                                            onClick = { showManualOptionsModal = true },
+                                            onClick = { showClubMultipleModal = true },
+                                            colors = ButtonDefaults.buttonColors(containerColor = NeonBlue.copy(alpha = 0.2f), contentColor = NeonBlue),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, NeonBlue),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 4.dp),
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            enabled = isEditable
+                                        ) {
+                                            Text("⚡ Club", fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                                        }
+
+                                        Button(
+                                            onClick = { showPenaltyModal = true },
                                             colors = ButtonDefaults.buttonColors(containerColor = IplGold.copy(alpha = 0.22f), contentColor = if (isDarkTheme) IplGold else LightPitchText),
                                             border = androidx.compose.foundation.BorderStroke(1.dp, IplGold),
                                             shape = RoundedCornerShape(8.dp),
@@ -2439,44 +2455,19 @@ fun ScoreRecorderScreen(
                                             modifier = Modifier.weight(1f).fillMaxHeight(),
                                             enabled = isEditable
                                         ) {
-                                            Text("⚙️ Manual", fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                                            Text("⚖️ Penalty", fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
                                         }
 
                                         Button(
-                                            onClick = { showEndInningsConfirmModal = true },
-                                            colors = ButtonDefaults.buttonColors(containerColor = UnsoldRed.copy(alpha = 0.85f), contentColor = Color.White),
+                                            onClick = { showManualOptionsModal = true },
+                                            colors = ButtonDefaults.buttonColors(containerColor = surfaceBg, contentColor = textMain),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, textSub.copy(alpha = 0.4f)),
                                             shape = RoundedCornerShape(8.dp),
                                             contentPadding = PaddingValues(horizontal = 4.dp),
-                                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                                            enabled = isEditable && match.status != MatchStatus.COMPLETED
+                                            modifier = Modifier.weight(0.95f).fillMaxHeight(),
+                                            enabled = isEditable
                                         ) {
-                                            Text(if (currentInnings == 1) "End Inn 1" else "End Inn 2", fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
-                                        }
-
-                                        if (match.status != MatchStatus.COMPLETED) {
-                                            Button(
-                                                onClick = { showDirectEndMatchModal = true },
-                                                colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = Color.Black),
-                                                shape = RoundedCornerShape(8.dp),
-                                                contentPadding = PaddingValues(horizontal = 4.dp),
-                                                modifier = Modifier.weight(0.95f).fillMaxHeight()
-                                            ) {
-                                                Text("🏆 Result", fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, maxLines = 1, softWrap = false)
-                                            }
-                                        }
-
-                                        if (currentInnings == 2 || match.status == MatchStatus.COMPLETED) {
-                                            Button(
-                                                onClick = { showUndoEndInningsConfirmModal = true },
-                                                colors = ButtonDefaults.buttonColors(containerColor = NeonBlue.copy(alpha = 0.2f), contentColor = NeonBlue),
-                                                border = androidx.compose.foundation.BorderStroke(1.dp, NeonBlue),
-                                                shape = RoundedCornerShape(8.dp),
-                                                contentPadding = PaddingValues(horizontal = 4.dp),
-                                                modifier = Modifier.weight(0.9f).fillMaxHeight(),
-                                                enabled = isEditable
-                                            ) {
-                                                Text("↩ Inn", fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
-                                            }
+                                            Text("⋯ More", fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, maxLines = 1, softWrap = false)
                                         }
                                     }
                                 }
@@ -2818,45 +2809,20 @@ fun ScoreRecorderScreen(
         AdaptiveScoreDialog(
             onDismissRequest = { showManualOptionsModal = false },
             containerColor = cardBg,
-            title = { Text("⚙️ Manual Match Controls", color = themeAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
+            title = { Text("⋯ More Match Controls", color = themeAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
                             showManualOptionsModal = false
-                            showRetiredPlayerModal = true
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = surfaceBg, contentColor = textMain),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("🏏 Retired Player (Retire Hurt / Out)", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
-                    }
-                    Button(
-                        onClick = {
-                            showManualOptionsModal = false
-                            showEndInningsConfirmModal = true
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = surfaceBg, contentColor = textMain),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("📢 Declare / End Current Innings", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
-                    }
-                    Button(
-                        onClick = {
-                            val tmp = strikerId
-                            strikerId = nonStrikerId
-                            nonStrikerId = tmp
-                            showManualOptionsModal = false
-                            Toast.makeText(context, "⇄ Striker swapped (Half Run / Manual)", Toast.LENGTH_SHORT).show()
+                            showClubMultipleModal = true
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = NeonBlue.copy(alpha = 0.2f), contentColor = NeonBlue),
                         border = androidx.compose.foundation.BorderStroke(1.dp, NeonBlue),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("⇄ Change Striker (Half Run / Swap)", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                        Text("⚡ Club Multiple (NB/WD/Bye + RunOut/Runs)", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
                     Button(
                         onClick = {
@@ -2868,7 +2834,66 @@ fun ScoreRecorderScreen(
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("⚖️ Penalty Runs (+5 / Custom)", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                        Text("⚖️ Penalty Runs (+/- Runs)", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = {
+                            showManualOptionsModal = false
+                            showRetiredPlayerModal = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = surfaceBg, contentColor = textMain),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("🩹 Retired Hurt / Resume Batting", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = {
+                            val tmp = strikerId
+                            strikerId = nonStrikerId
+                            nonStrikerId = tmp
+                            showManualOptionsModal = false
+                            Toast.makeText(context, "⇄ Striker swapped (Half Run / Manual)", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = surfaceBg, contentColor = textMain),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("⇄ Change Striker (Half Run / Swap)", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = {
+                            showManualOptionsModal = false
+                            showEndInningsConfirmModal = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = UnsoldRed.copy(alpha = 0.85f), contentColor = Color.White),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("🏁 End Current Innings (${if (currentInnings == 1) "Inn 1" else "Inn 2"})", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = {
+                            showManualOptionsModal = false
+                            showDirectEndMatchModal = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = themeAccent, contentColor = Color.Black),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("🏆 Declare Result / End Match", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    }
+                    if (currentInnings == 2 || m.status == MatchStatus.COMPLETED) {
+                        OutlinedButton(
+                            onClick = {
+                                showManualOptionsModal = false
+                                showUndoEndInningsConfirmModal = true
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("↩ Undo End Innings / Reopen", color = NeonBlue, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                        }
                     }
                     Button(
                         onClick = {
@@ -2889,7 +2914,7 @@ fun ScoreRecorderScreen(
         )
     }
 
-    // --- Retired Player Replacement Modal ---
+    // --- Retired Hurt / Resume Batting Modal ---
     if (showRetiredPlayerModal && activeMatch != null) {
         val m = activeMatch!!
         val currentInn = m.currentInnings
@@ -2898,16 +2923,23 @@ fun ScoreRecorderScreen(
         } else {
             players.filter { it.soldToTeamId == m.teamBId }
         }
-        val availableReplacements = batPlayers.filter { it.id != strikerId && it.id != nonStrikerId }
+        val alreadyOutIds = currentInningsBalls.filter { it.isWicket }.mapNotNull { it.dismissedPlayerId }.toSet()
+        // Keep non-out players (including previously Retired Hurt players!) available so they can resume batting later
+        val availableReplacements = batPlayers.filter { it.id != strikerId && it.id != nonStrikerId && !alreadyOutIds.contains(it.id) }
         var retireStriker by remember { mutableStateOf(true) }
         var replacementId by remember { mutableStateOf(availableReplacements.firstOrNull()?.id) }
 
-        AlertDialog(
+        AdaptiveScoreDialog(
             onDismissRequest = { showRetiredPlayerModal = false },
-            title = { Text("🏏 Retired Player", color = themeAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
+            containerColor = cardBg,
+            title = { Text("🩹 Retired Hurt / Resume Batting", color = themeAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Select which batsman is retiring:", color = textSub, fontSize = 12.sp)
+                    Text(
+                        text = "Retire a batter hurt without losing a wicket. They remain eligible to resume batting anytime.",
+                        color = textSub,
+                        fontSize = 11.sp
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = { retireStriker = true },
@@ -2917,7 +2949,7 @@ fun ScoreRecorderScreen(
                             ),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Striker", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            Text("Striker (${striker?.name?.take(10) ?: "-"})", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
                         }
                         Button(
                             onClick = { retireStriker = false },
@@ -2927,12 +2959,12 @@ fun ScoreRecorderScreen(
                             ),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Non-Striker", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            Text("Non-Striker (${nonStriker?.name?.take(10) ?: "-"})", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
                         }
                     }
-                    Text("Select replacement batsman:", color = textSub, fontSize = 12.sp)
+                    Text("Select incoming / resuming batter:", color = textSub, fontSize = 12.sp)
                     if (availableReplacements.isEmpty()) {
-                        Text("No other squad players available.", color = UnsoldRed, fontSize = 12.sp)
+                        Text("No other non-out squad players available.", color = UnsoldRed, fontSize = 12.sp)
                     } else {
                         DropdownPlayerPicker(
                             selectedPlayer = availableReplacements.find { it.id == replacementId } ?: availableReplacements.first(),
@@ -2947,35 +2979,235 @@ fun ScoreRecorderScreen(
                     onClick = {
                         val rep = replacementId ?: availableReplacements.firstOrNull()?.id
                         if (rep != null) {
+                            val repName = batPlayers.find { it.id == rep }?.name ?: "Batter"
                             if (retireStriker) strikerId = rep else nonStrikerId = rep
-                            Toast.makeText(context, "🏏 Retired player replaced!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "🩹 Retired Hurt! $repName is now at the crease (can resume later).", Toast.LENGTH_SHORT).show()
                         }
                         showRetiredPlayerModal = false
                     },
                     enabled = availableReplacements.isNotEmpty(),
                     colors = ButtonDefaults.buttonColors(containerColor = BidGreen, contentColor = Color.White)
                 ) {
-                    Text("Confirm Retire", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text("Confirm Retire / Resume", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showRetiredPlayerModal = false }) { Text("Cancel", color = textSub) }
-            },
-            containerColor = cardBg
+            }
         )
     }
 
-    // --- Penalty Runs Modal ---
+    // --- Club Multiple Actions Modal (Run Out + No Ball / Wide / Bye + Runs) ---
+    if (showClubMultipleModal && activeMatch != null) {
+        val m = activeMatch!!
+        var clubExtra by remember { mutableStateOf(ExtraType.NO_BALL) }
+        var clubRuns by remember { mutableStateOf(0) }
+        var clubIncludeWicket by remember { mutableStateOf(true) }
+        var clubDismissedId by remember { mutableStateOf(strikerId ?: "") }
+        var clubDismissalType by remember { mutableStateOf(DismissalType.RUN_OUT) }
+        val alreadyOutIds = currentInningsBalls.filter { it.isWicket }.mapNotNull { it.dismissedPlayerId }.toSet()
+        val availableNext = battingPlayers.filter {
+            it.id != strikerId && it.id != nonStrikerId && !alreadyOutIds.contains(it.id)
+        }
+        var clubNextBatterId by remember { mutableStateOf(availableNext.firstOrNull()?.id) }
+
+        val isLandscapeClub = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        AdaptiveScoreDialog(
+            onDismissRequest = { showClubMultipleModal = false },
+            containerColor = cardBg,
+            title = { Text("⚡ Club Multiple Actions", color = NeonBlue, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
+            text = {
+                val leftCol: @Composable () -> Unit = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("1. Delivery / Extra Type", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ExtraType.values().forEach { ex ->
+                                FilterChip(
+                                    selected = clubExtra == ex,
+                                    onClick = { clubExtra = ex },
+                                    label = { Text(ex.name.replace("_", " "), fontSize = 10.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = NeonBlue,
+                                        selectedLabelColor = Color.Black,
+                                        containerColor = surfaceBg,
+                                        labelColor = textMain
+                                    )
+                                )
+                            }
+                        }
+                        Text("2. Runs Scored on Ball ($clubRuns)", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            (0..6).forEach { r ->
+                                Surface(
+                                    onClick = { clubRuns = r },
+                                    color = if (clubRuns == r) themeAccent else surfaceBg,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                                        Text("$r", color = if (clubRuns == r) Color.Black else textMain, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                val rightCol: @Composable () -> Unit = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("3. Include Wicket / Run Out?", color = textMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Switch(checked = clubIncludeWicket, onCheckedChange = { clubIncludeWicket = it })
+                        }
+                        if (clubIncludeWicket) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                val sSel = clubDismissedId == strikerId
+                                Surface(
+                                    onClick = { clubDismissedId = strikerId ?: "" },
+                                    color = if (sSel) UnsoldRed.copy(alpha = 0.25f) else surfaceBg,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, if (sSel) UnsoldRed else textSub.copy(alpha = 0.3f)),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("🏏 ${striker?.name?.take(12) ?: "Striker"}", color = textMain, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp), maxLines = 1)
+                                }
+                                val nsSel = clubDismissedId == nonStrikerId
+                                Surface(
+                                    onClick = { clubDismissedId = nonStrikerId ?: "" },
+                                    color = if (nsSel) UnsoldRed.copy(alpha = 0.25f) else surfaceBg,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, if (nsSel) UnsoldRed else textSub.copy(alpha = 0.3f)),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("👤 ${nonStriker?.name?.take(12) ?: "Non-Striker"}", color = textMain, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp), maxLines = 1)
+                                }
+                            }
+                            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(DismissalType.RUN_OUT, DismissalType.CAUGHT, DismissalType.BOWLED, DismissalType.STUMPED, DismissalType.HIT_WICKET).forEach { dt ->
+                                    FilterChip(
+                                        selected = clubDismissalType == dt,
+                                        onClick = { clubDismissalType = dt },
+                                        label = { Text(dt.label, fontSize = 10.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = UnsoldRed,
+                                            selectedLabelColor = Color.White,
+                                            containerColor = surfaceBg,
+                                            labelColor = textMain
+                                        )
+                                    )
+                                }
+                            }
+                            if (availableNext.isNotEmpty()) {
+                                DropdownPlayerPicker(
+                                    selectedPlayer = availableNext.find { it.id == clubNextBatterId } ?: availableNext.first(),
+                                    players = availableNext,
+                                    title = "Incoming Batter",
+                                    onPlayerSelected = { clubNextBatterId = it.id }
+                                )
+                            }
+                        }
+                    }
+                }
+                if (isLandscapeClub) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(modifier = Modifier.weight(1f)) { leftCol() }
+                        Box(modifier = Modifier.weight(1f)) { rightCol() }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        leftCol()
+                        rightCol()
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val legalBallsNow = currentInningsBalls.count { it.extraType != ExtraType.WIDE && it.extraType != ExtraType.NO_BALL }
+                        val isOverEndedWaitingForBowler = legalBallsNow > 0 && (legalBallsNow % 6 == 0) && (bowlerId == null || bowlerId == lastCompletedOverBowlerId)
+                        if (bowlerId == null || isOverEndedWaitingForBowler) {
+                            showClubMultipleModal = false
+                            showChangeBowlerModal = true
+                            Toast.makeText(context, "⚠️ Select bowler for the next over first.", Toast.LENGTH_SHORT).show()
+                        } else if (isEditable) {
+                            if (m.status == MatchStatus.COMPLETED) viewModel.resumeMatch(m.id)
+                            val exRuns = if (clubExtra == ExtraType.WIDE || clubExtra == ExtraType.NO_BALL) 1 else 0
+                            val isLegal = clubExtra != ExtraType.WIDE && clubExtra != ExtraType.NO_BALL
+                            val overNum = legalBallsNow / 6
+                            val ballNum = (legalBallsNow % 6) + 1
+                            val effDismissed = clubDismissedId.ifBlank { strikerId ?: "" }
+                            val ball = BallRecord(
+                                id = "b_${System.currentTimeMillis()}",
+                                matchId = m.id,
+                                innings = currentInnings,
+                                overNumber = overNum,
+                                ballNumber = ballNum,
+                                strikerId = strikerId ?: "",
+                                nonStrikerId = nonStrikerId,
+                                bowlerId = bowlerId ?: "",
+                                runsScored = clubRuns,
+                                extraType = clubExtra,
+                                extraRuns = exRuns,
+                                isWicket = clubIncludeWicket,
+                                dismissalType = if (clubIncludeWicket) clubDismissalType else null,
+                                dismissedPlayerId = if (clubIncludeWicket) effDismissed else null,
+                                commentary = buildString {
+                                    if (clubExtra != ExtraType.NONE) append("${clubExtra.name} ")
+                                    append("+$clubRuns runs")
+                                    if (clubIncludeWicket) append(" + ${clubDismissalType.label}")
+                                }
+                            )
+                            viewModel.addBallRecord(ball)
+                            if (clubRuns % 2 != 0 && nonStrikerId != null) {
+                                val t = strikerId; strikerId = nonStrikerId; nonStrikerId = t
+                            }
+                            if (clubIncludeWicket) {
+                                val nextId = clubNextBatterId ?: availableNext.firstOrNull()?.id
+                                if (nextId != null) {
+                                    if (effDismissed == strikerId) strikerId = nextId else if (effDismissed == nonStrikerId) nonStrikerId = nextId
+                                } else if (m.isLastPlayerBattingAllowed) {
+                                    if (effDismissed == strikerId) { strikerId = nonStrikerId; nonStrikerId = null }
+                                    else if (effDismissed == nonStrikerId) nonStrikerId = null
+                                }
+                            }
+                            if (isLegal && ballNum == 6 && (legalBallsNow + 1) < m.totalOvers * 6) {
+                                if (nonStrikerId != null) {
+                                    val t = strikerId; strikerId = nonStrikerId; nonStrikerId = t
+                                }
+                                lastCompletedOverBowlerId = bowlerId
+                                bowlerId = null
+                                showChangeBowlerModal = true
+                            }
+                            showClubMultipleModal = false
+                            Toast.makeText(context, "⚡ Clubbed ball recorded!", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = BidGreen, contentColor = Color.White)
+                ) {
+                    Text("Record Clubbed Ball", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClubMultipleModal = false }) { Text("Cancel", color = textSub) }
+            }
+        )
+    }
+
+    // --- Penalty Runs Modal (+/- Runs for Batting / Bowling Team) ---
     if (showPenaltyModal && activeMatch != null) {
         val m = activeMatch!!
         var toBatting by remember { mutableStateOf(true) }
         var penaltyRuns by remember { mutableStateOf("5") }
-        AlertDialog(
+        AdaptiveScoreDialog(
             onDismissRequest = { showPenaltyModal = false },
-            title = { Text("⚖️ Award Penalty Runs", color = themeAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
+            containerColor = cardBg,
+            title = { Text("⚖️ Penalty Runs (+ / -)", color = themeAccent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Award penalty runs to:", color = textSub, fontSize = 12.sp)
+                    Text("Adjust runs for:", color = textSub, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = { toBatting = true },
@@ -2998,32 +3230,67 @@ fun ScoreRecorderScreen(
                             Text("Bowling Team", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
                         }
                     }
-                    OutlinedTextField(
-                        value = penaltyRuns,
-                        onValueChange = { if (it.all { ch -> ch.isDigit() }) penaltyRuns = it },
-                        label = { Text("Penalty Runs (default 5)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val cur = penaltyRuns.toIntOrNull() ?: 5
+                                penaltyRuns = (cur - 1).coerceAtLeast(1).toString()
+                            },
+                            modifier = Modifier.width(48.dp)
+                        ) {
+                            Text("-", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                        }
+                        OutlinedTextField(
+                            value = penaltyRuns,
+                            onValueChange = { if (it.all { ch -> ch.isDigit() }) penaltyRuns = it },
+                            label = { Text("Runs") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val cur = penaltyRuns.toIntOrNull() ?: 5
+                                penaltyRuns = (cur + 1).coerceAtMost(50).toString()
+                            },
+                            modifier = Modifier.width(48.dp)
+                        ) {
+                            Text("+", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                        }
+                    }
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = {
-                        val pts = penaltyRuns.toIntOrNull()?.coerceIn(1, 50) ?: 5
-                        viewModel.applyPenaltyRuns(m.id, toBatting, pts)
-                        showPenaltyModal = false
-                        Toast.makeText(context, "⚖️ +$pts penalty runs awarded!", Toast.LENGTH_SHORT).show()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = BidGreen, contentColor = Color.White)
-                ) {
-                    Text("Apply Penalty", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                val pts = penaltyRuns.toIntOrNull()?.coerceIn(1, 50) ?: 5
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            viewModel.applyPenaltyRuns(m.id, toBatting, -pts)
+                            showPenaltyModal = false
+                            Toast.makeText(context, "⚖️ -$pts runs reduced!", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = UnsoldRed, contentColor = Color.White)
+                    ) {
+                        Text("➖ Reduce (-$pts)", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = {
+                            viewModel.applyPenaltyRuns(m.id, toBatting, pts)
+                            showPenaltyModal = false
+                            Toast.makeText(context, "⚖️ +$pts runs added!", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = BidGreen, contentColor = Color.White)
+                    ) {
+                        Text("➕ Add (+$pts)", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showPenaltyModal = false }) { Text("Cancel", color = textSub) }
-            },
-            containerColor = cardBg
+            }
         )
     }
 

@@ -1798,13 +1798,13 @@ class LocalCricketRepository(context: Context) {
     }
 
     fun applyPenaltyRuns(matchId: String, toBattingTeam: Boolean, runs: Int) {
-        if (runs <= 0) return
+        if (runs == 0) return
         val match = _matches.value.find { it.id == matchId } ?: return
         val targetInnings = if (toBattingTeam) match.currentInnings else (if (match.currentInnings == 1) 2 else 1)
         val updated = if (targetInnings == 1) {
-            match.copy(teamARuns = match.teamARuns + runs)
+            match.copy(teamARuns = (match.teamARuns + runs).coerceAtLeast(0))
         } else {
-            match.copy(teamBRuns = match.teamBRuns + runs)
+            match.copy(teamBRuns = (match.teamBRuns + runs).coerceAtLeast(0))
         }
         _matches.value = _matches.value.map { if (it.id == matchId) updated else it }
         persistAsync()

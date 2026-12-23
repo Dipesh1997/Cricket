@@ -106,7 +106,10 @@ fun ClassicCrichuntScorerView(
     onEndInnings: () -> Unit,
     onDirectEndMatch: () -> Unit,
     onUndoEndInnings: () -> Unit,
-    onOpenYouTubeStream: () -> Unit = {}
+    onOpenYouTubeStream: () -> Unit = {},
+    onOpenPenalty: () -> Unit = {},
+    onOpenClubMultiple: () -> Unit = {},
+    onOpenRetiredHurt: () -> Unit = {}
 ) {
     val navyHeaderBg = Color(0xFF0A1D37)
     val crichuntBlue4 = Color(0xFF1976D2)
@@ -816,7 +819,40 @@ fun ClassicCrichuntScorerView(
             textContentColor = tileText,
             title = { Text("Match Actions", color = tileText, fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            showMoreActionsDialog = false
+                            onOpenClubMultiple()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonBlue, contentColor = Color.Black),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("⚡ Club Multiple (NB/WD/Bye + Run Out)", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = {
+                            showMoreActionsDialog = false
+                            onOpenPenalty()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = IplGold, contentColor = Color.Black),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("⚖️ Penalty Runs (+/- Runs)", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = {
+                            showMoreActionsDialog = false
+                            onOpenRetiredHurt()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = crichuntBlue4, contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("🩹 Retired Hurt (Resume Later)", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
                     Button(
                         onClick = {
                             showMoreActionsDialog = false
