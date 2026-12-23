@@ -2965,20 +2965,34 @@ fun PrismYouTubeLiveStreamerDialog(
     }
 
     if (!hasConfirmedOrientation) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = onDismiss,
-            title = {
-                Text(
-                    text = "🎥 Choose YouTube Live UI",
-                    color = IplGold,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 17.sp
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                color = Color(0xFF0F172A),
+                shape = RoundedCornerShape(18.dp),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, IplGold.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .widthIn(max = 480.dp)
+                    .padding(vertical = 12.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text(
-                        text = "Select how you want to broadcast on YouTube Live (Vertical is selected by default):",
+                        text = "🎥 Choose YouTube Live UI",
+                        color = IplGold,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 17.sp
+                    )
+                    Text(
+                        text = "Select how you want to broadcast on YouTube Live (Vertical is default):",
                         color = Color(0xFFCBD5E1),
                         fontSize = 12.sp
                     )
@@ -3012,26 +3026,28 @@ fun PrismYouTubeLiveStreamerDialog(
                             Text("Widescreen TV / CricHeroes-style bottom bar with separate side controls.", color = Color(0xFF94A3B8), fontSize = 11.sp)
                         }
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text("Cancel", color = Color(0xFF94A3B8))
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                LiveStreamSessionManager.setStreamOrientation(cricket.player.auction.data.remote.StreamOrientation.VERTICAL)
+                                hasConfirmedOrientation = true
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = IplGold, contentColor = Color.Black)
+                        ) {
+                            Text("Use Vertical (Default)", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                        }
+                    }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        LiveStreamSessionManager.setStreamOrientation(cricket.player.auction.data.remote.StreamOrientation.VERTICAL)
-                        hasConfirmedOrientation = true
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = IplGold, contentColor = Color.Black)
-                ) {
-                    Text("Use Vertical (Default)", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel", color = Color(0xFF94A3B8))
-                }
-            },
-            containerColor = Color(0xFF0F172A)
-        )
+            }
+        }
         return
     }
 
